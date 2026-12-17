@@ -157,6 +157,13 @@ test('LP drain risk solves the move that pushes tracked LP to the flat-rate thre
   assert.equal(lpDrainRisk({ paper: { trackedLp: 1e6, cliff: 2e6 }, trading: trading([]), markets: [] }).flatRateActive, true);
   assert.equal(lpDrainRisk({ paper: null }), null);
 });
+test('LP drain risk skips instruments without a Paper quote instead of going unavailable', () => {
+  const s = { paper: { trackedLp: 5e6, cliff: 2e6 }, trading: trading([inst('BTC', 0, 0, { longOi: 10000, shortOi: 5000 }), inst('SP500', 4, 110052, { longOi: 140, shortOi: 4 })]), markets: [{ coin: 'BTC', paperMid: 80000 }] };
+  const r = lpDrainRisk(s);
+  assert.deepEqual(r.skipped, ['SP500']); assert.equal(r.netNotional, 4e8); assert.deepEqual(r.legs.map(l => l.symbol), ['BTC']);
+  assert.ok(r.up.toCliff > 0.008 && r.up.toCliff < 0.0095, String(r.up.toCliff));
+  assert.equal(lpDrainRisk({ ...s, markets: [] }), null, 'nothing quoted means no estimate');
+});
 
 test('governance coverage heals oldest gaps without forgetting more than ten ranges', async () => {
   const gaps = Array.from({ length: 12 }, (_, i) => [i * 2000, i * 2000 + 1500]);

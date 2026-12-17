@@ -295,15 +295,17 @@ export function burnEstimate({ instrument, mintRate, notional, leverage, move, b
 }
 
 // LP 打穿风险：交易者净持仓按同一涨跌幅全部兑现时 LP 的变化（未计清算保证金收入与分批平仓，偏保守）。
+// 没有 Paper 报价或持仓量的品种（如新上的 SP500）不计入，列在 skipped；一个都算不了才返回 null。
 export function lpDrainRisk(snapshot, { maxMove = 0.05, step = 0.0001 } = {}) {
   const p = snapshot?.paper, instruments = snapshot?.trading?.instruments;
   if (!p || !Number.isFinite(p.trackedLp) || !Number.isFinite(p.cliff) || !Array.isArray(instruments)) return null;
-  const legs = [];
+  const legs = [], skipped = [];
   for (const i of instruments) {
     const mid = snapshot.markets?.find(m => m.coin === i.symbol)?.paperMid;
-    if (!positive(mid) || !Number.isFinite(i.longOi) || !Number.isFinite(i.shortOi)) return null;
+    if (!positive(mid) || !Number.isFinite(i.longOi) || !Number.isFinite(i.shortOi)) { skipped.push(i.symbol); continue; }
     legs.push({ symbol: i.symbol, instrument: i, net: (i.longOi - i.shortOi) * mid, long: i.longOi * mid, short: i.shortOi * mid });
   }
+  if (!legs.length && skipped.length) return null;
   const lpChange = (move, dir) => legs.reduce((sum, l) => {
     if (l.net === 0) return sum;
     return l.net * dir > 0 ? sum - paperPnl({ notional: Math.abs(l.net), priceMove: move, instrument: l.instrument }).payout : sum + Math.abs(l.net) * move * 0.98;
@@ -314,6 +316,6 @@ export function lpDrainRisk(snapshot, { maxMove = 0.05, step = 0.0001 } = {}) {
     return null;
   };
   const toCliff = p.trackedLp - p.cliff, toZero = p.trackedLp;
-  return { legs: legs.map(({ instrument, ...l }) => l), netNotional: legs.reduce((s, l) => s + l.net, 0), trackedLp: p.trackedLp, cliff: p.cliff, bufferToCliff: toCliff,
+  return { legs: legs.map(({ instrument, ...l }) => l), skipped, netNotional: legs.reduce((s, l) => s + l.net, 0), trackedLp: p.trackedLp, cliff: p.cliff, bufferToCliff: toCliff,
     up: { toCliff: solve(1, toCliff), toZero: solve(1, toZero) }, down: { toCliff: solve(-1, toCliff), toZero: solve(-1, toZero) }, flatRateActive: p.trackedLp < p.cliff };
 }
