@@ -33,7 +33,7 @@ export async function missingHours(db, now, from = CHAIN_FROM) {
   const snaps = await db.prepare(`WITH RECURSIVE hours(h) AS (SELECT ?1 UNION ALL SELECT h + ${HOUR} FROM hours WHERE h + ${HOUR} <= ?2)
     SELECT s.collected_at FROM hours CROSS JOIN snapshots s ON s.collected_at BETWEEN hours.h - ${TOLERANCE} AND hours.h + ${TOLERANCE} WHERE s.reward_accumulator IS NOT NULL`).bind(from, end).all();
   for (const r of snaps.results ?? []) have.add(Math.round(r.collected_at / HOUR) * HOUR);
-  const chain = await db.prepare('SELECT hour_at FROM chain_hourly WHERE hour_at >= ? AND hour_at <= ?').bind(from, end).all();
+  const chain = await db.prepare('SELECT hour_at FROM chain_hourly WHERE hour_at >= ? AND hour_at <= ? AND accumulator IS NOT NULL').bind(from, end).all();
   for (const r of chain.results ?? []) have.add(r.hour_at);
   const out = [];
   for (let t = from; t <= end; t += HOUR) if (!have.has(t)) out.push(t);
@@ -74,7 +74,7 @@ export async function fillChainHourly(db, { now = Date.now(), fetcher = fetch, m
   const targets = missing.slice(-maxHours).reverse();
   const rows = await readChainHours(targets, { fetcher });
   const readAt = Date.now(), keys = Object.keys(CHAIN_READS);
-  for (const r of rows) await db.prepare(`INSERT OR IGNORE INTO chain_hourly (hour_at, block, block_at, ${keys.join(', ')}, read_at) VALUES (?, ?, ?, ${keys.map(() => '?').join(', ')}, ?)`)
+  for (const r of rows) await db.prepare(`INSERT OR REPLACE INTO chain_hourly (hour_at, block, block_at, ${keys.join(', ')}, read_at) VALUES (?, ?, ?, ${keys.map(() => '?').join(', ')}, ?)`)
     .bind(r.hourAt, r.block, r.blockAt, ...keys.map(k => r[k]), readAt).run();
   return { missing: missing.length, stored: rows.length };
 }

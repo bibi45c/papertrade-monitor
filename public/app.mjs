@@ -248,7 +248,7 @@ $('copyPlan').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(t(text)); set('copyResult', '方案已复制；不会提交订单。'); } catch { set('copyResult', '浏览器禁止剪贴板，请根据上方参数手动操作。'); }
 });
 showProfitCache();
-await Promise.all([refresh(), refreshHistory(), loadExposure()]);
+await Promise.allSettled([refresh(), refreshHistory(), loadExposure()]);
 setInterval(loadExposure, 10 * 60000);
 setInterval(refresh, 10000); setInterval(refreshHistory, 5 * 60000);
 setInterval(() => { if (snapshot) render(); }, 5000);

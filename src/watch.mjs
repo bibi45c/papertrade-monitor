@@ -195,6 +195,7 @@ function scheduleFields(log, seconds) {
 
 export function decodeScheduled(log) {
   const d = timelockData(log), calldata = timelockCalldata(d, 4);
+  if (!/^0x[\da-f]{64}$/i.test(log.topics?.[2] ?? '')) throw new Error('Malformed timelock event');
   const target = toAddress(log.topics[2].slice(2));
   return { ...scheduleFields(log, abiSize(d, 3 * 64) ?? NaN), target, ...describeNestedCall(target, calldata, 0, false) };
 }
@@ -390,7 +391,8 @@ export async function scanGovernance({ fetcher = fetch, previous = null, maxChun
       if (e.kind !== 'batchScheduled') { delete op.batchSize; delete op.salt; }
     }
     if (details.has(e)) op.batch = details.get(e);
-    if (before(op.resolvedBlock, op.resolvedLogIndex, op.scheduledBlock, op.scheduledLogIndex)) {
+    if (before(op.resolvedBlock, op.resolvedLogIndex, op.scheduledBlock, op.scheduledLogIndex)
+      || (op.resolvedBlock === op.scheduledBlock && op.resolvedLogIndex == null && op.scheduledLogIndex != null)) {
       for (const field of ['resolvedBlock', 'resolvedLogIndex', 'resolvedTopic', 'outcome']) delete op[field];
     }
     ops.set(e.id, op);

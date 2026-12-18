@@ -243,7 +243,7 @@ export function renderExposure({ series, snapshot, rangeDays, lang, time, $ }) {
     cursor.setAttribute('x1', x(best.t)); cursor.setAttribute('x2', x(best.t)); cursor.setAttribute('visibility', 'visible');
     tip.hidden = false; tip.textContent = '';
     for (const row of [time(best.t), `BTC $${fin(best.btcPx) ? Math.round(best.btcPx).toLocaleString('en-US') : '—'}`,
-      `ETH $${fin(best.ethPx) ? Math.round(best.ethPx).toLocaleString('en-US') : '—'}`, L('多 ', 'Long ') + usd(best.long) + L(' / 空 ', ' / short ') + usd(best.short), L('合计净敞口 ', 'Total net ') + signedUsd(best.total), `BTC ${signedUsd(best.btcNet)} · ETH ${signedUsd(best.ethNet)}`, 'LP ' + usd(best.lp) + ' · treasury ' + usd(best.tvl), ...(fin(best.upnl) ? [L('交易者浮盈 ', 'Trader UPnL ') + signedUsd(best.upnl) + L(' · 扣除后 LP ', ' · LP net ') + usd(best.lp - best.upnl)] : [])]) { const d = document.createElement('div'); d.textContent = row; tip.append(d); }
+      `ETH $${fin(best.ethPx) ? Math.round(best.ethPx).toLocaleString('en-US') : '—'}`, L('多 ', 'Long ') + usd(best.long) + L(' / 空 ', ' / short ') + usd(best.short), L('合计净敞口 ', 'Total net ') + signedUsd(best.total), `BTC ${signedUsd(best.btcNet)} · ETH ${signedUsd(best.ethNet)}`, 'LP ' + usd(best.lp) + ' · treasury ' + usd(best.tvl), ...(fin(best.upnl) ? [L('交易者浮盈 ', 'Trader UPnL ') + signedUsd(best.upnl) + L(' · 扣除后 LP ', ' · LP net ') + (fin(best.lp) ? usd(best.lp - best.upnl) : '—')] : [])]) { const d = document.createElement('div'); d.textContent = row; tip.append(d); }
     const left = (x(best.t) / 1000) * box.width; tip.style.left = Math.min(box.width - tip.offsetWidth - 8, Math.max(8, left + 12)) + 'px';
   };
   svg.onmouseleave = () => { tip.hidden = true; cursor.setAttribute('visibility', 'hidden'); };

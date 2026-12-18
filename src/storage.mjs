@@ -80,7 +80,7 @@ export async function getExposure(db, days = 14, now = Date.now(), since = null)
   const bounded = Math.min(14, Math.max(1, Number.isFinite(days) ? Math.floor(days) : 14)), bucket = 15 * 60000;
   const from = Math.max(now - bounded * 86400000, Number.isSafeInteger(since) ? since : 0);
   const leg = (i, f) => `CASE WHEN json_extract(payload, '$.trading.instruments[${i}].symbol') = '%S' THEN json_extract(payload, '$.trading.instruments[${i}].${f}') END`;
-  const pick = (sym, f) => `COALESCE(${leg(0, f).replace('%S', sym)}, ${leg(1, f).replace('%S', sym)})`;
+  const pick = (sym, f) => `COALESCE(${[0, 1, 2, 3].map(i => leg(i, f).replace('%S', sym)).join(', ')})`;
   const data = await db.prepare(`SELECT collected_at, lp_balance, json_extract(payload, '$.balances.tvl') AS tvl,
       ${pick('BTC', 'longOi')} AS btc_long, ${pick('BTC', 'shortOi')} AS btc_short, ${pick('ETH', 'longOi')} AS eth_long, ${pick('ETH', 'shortOi')} AS eth_short,
       btc_mid, eth_mid, CASE WHEN json_extract(payload, '$.sources.traderBook.ok') = 1 THEN json_extract(payload, '$.traderBook.unrealizedPnl') END AS upnl
@@ -102,7 +102,7 @@ export async function getDividendHistory(db, now = Date.now()) {
   // Hours without a stored snapshot use the staking contract's accumulator read at that hour's block (0003 chain_hourly).
   const chain = await db.prepare('SELECT block_at AS collected_at, accumulator AS reward_accumulator, block FROM chain_hourly WHERE hour_at >= ? AND hour_at <= ? AND accumulator IS NOT NULL ORDER BY hour_at')
     .bind(from, endAt).all().catch(() => ({ results: [] }));
-  const covered = new Set(rows.map(r => Math.round(r.collected_at / 3600000)));
+  const covered = new Set(rows.filter(r => r.reward_accumulator != null).map(r => Math.round(r.collected_at / 3600000)));
   for (const r of chain.results ?? []) if (!covered.has(Math.round(r.collected_at / 3600000))) rows.push({ ...r, source: 'chain' });
   rows.sort((a, b) => a.collected_at - b.collected_at);
   return { hours: 48, endAt, boundaryToleranceMs: 120000, rows };
