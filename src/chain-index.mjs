@@ -74,7 +74,9 @@ export async function fillChainHourly(db, { now = Date.now(), fetcher = fetch, m
   const targets = missing.slice(-maxHours).reverse();
   const rows = await readChainHours(targets, { fetcher });
   const readAt = Date.now(), keys = Object.keys(CHAIN_READS);
-  for (const r of rows) await db.prepare(`INSERT OR REPLACE INTO chain_hourly (hour_at, block, block_at, ${keys.join(', ')}, read_at) VALUES (?, ?, ?, ${keys.map(() => '?').join(', ')}, ?)`)
+  for (const r of rows) await db.prepare(`INSERT INTO chain_hourly (hour_at, block, block_at, ${keys.join(', ')}, read_at) VALUES (?, ?, ?, ${keys.map(() => '?').join(', ')}, ?)
+    ON CONFLICT(hour_at) DO UPDATE SET ${['block', 'block_at', ...keys, 'read_at'].map(k => `${k} = excluded.${k}`).join(', ')}
+    WHERE chain_hourly.accumulator IS NULL AND excluded.accumulator IS NOT NULL`)
     .bind(r.hourAt, r.block, r.blockAt, ...keys.map(k => r[k]), readAt).run();
   return { missing: missing.length, stored: rows.length };
 }
