@@ -19,8 +19,8 @@ export async function saveSnapshot(db, snapshot) {
   return true;
 }
 
-export async function latestSnapshot(db) {
-  const row = await db.prepare('SELECT payload FROM snapshots ORDER BY collected_at DESC LIMIT 1').first();
+export async function latestSnapshot(db, now = Date.now()) {
+  const row = await db.prepare('SELECT payload FROM snapshots WHERE collected_at <= ? ORDER BY collected_at DESC LIMIT 1').bind(now).first();
   return row ? JSON.parse(row.payload) : null;
 }
 
@@ -54,7 +54,7 @@ export async function exportSnapshots(db, { after = 0, through = Date.now(), lim
 export async function getHistory(db, hours = 24, now = Date.now()) {
   const bounded = Math.min(2160, Math.max(1, Number.isFinite(hours) ? hours : 24));
   const bucket = Math.max(60000, Math.ceil(bounded * 60 / 1440) * 60000);
-  const rows = await db.prepare(`SELECT ${historySelect} FROM snapshots WHERE collected_at IN (SELECT MAX(collected_at) FROM snapshots WHERE collected_at >= ? GROUP BY CAST(collected_at / ? AS INTEGER)) ORDER BY collected_at`).bind(now - bounded * 3600000, bucket).all();
+  const rows = await db.prepare(`SELECT ${historySelect} FROM snapshots WHERE collected_at IN (SELECT MAX(collected_at) FROM snapshots WHERE collected_at >= ? AND collected_at <= ? GROUP BY CAST(collected_at / ? AS INTEGER)) ORDER BY collected_at`).bind(now - bounded * 3600000, now, bucket).all();
   const out = rows.results ?? [];
   // Buckets with no snapshot take the hourly on-chain row (0003 chain_hourly), marked source 'chain'; snapshot rows stay untouched.
   const chain = await db.prepare('SELECT * FROM chain_hourly WHERE hour_at >= ? AND hour_at <= ? ORDER BY hour_at').bind(now - bounded * 3600000, now).all().catch(() => ({ results: [] }));
@@ -84,8 +84,8 @@ export async function getExposure(db, days = 14, now = Date.now(), since = null)
   const data = await db.prepare(`SELECT collected_at, lp_balance, json_extract(payload, '$.balances.tvl') AS tvl,
       ${pick('BTC', 'longOi')} AS btc_long, ${pick('BTC', 'shortOi')} AS btc_short, ${pick('ETH', 'longOi')} AS eth_long, ${pick('ETH', 'shortOi')} AS eth_short,
       btc_mid, eth_mid, CASE WHEN json_extract(payload, '$.sources.traderBook.ok') = 1 THEN json_extract(payload, '$.traderBook.unrealizedPnl') END AS upnl
-    FROM snapshots WHERE collected_at IN (SELECT MIN(collected_at) FROM snapshots WHERE collected_at >= ? GROUP BY CAST(collected_at / ? AS INTEGER)) ORDER BY collected_at`)
-    .bind(from, bucket).all();
+    FROM snapshots WHERE collected_at IN (SELECT MIN(collected_at) FROM snapshots WHERE collected_at >= ? AND collected_at <= ? GROUP BY CAST(collected_at / ? AS INTEGER)) ORDER BY collected_at`)
+    .bind(from, now, bucket).all();
   const points = (data.results ?? []).map(r => [Math.floor(r.collected_at / bucket) * bucket, r.lp_balance, r.tvl, r.btc_long, r.btc_short, r.eth_long, r.eth_short, r.btc_mid, r.eth_mid, 0, 1, r.upnl ?? null]);
   return { version: 1, days: bounded, bucketMs: bucket, points };
 }
@@ -118,11 +118,11 @@ export async function purgeExpired(db, now) {
     (SELECT MIN(collected_at) FROM snapshots WHERE collected_at < ?1 GROUP BY collected_at / 3600000)`).bind(minuteCutoff).run();
 }
 
-export async function exportDay(db, day) {
+export async function exportDay(db, day, now = Date.now()) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('日期必须为 YYYY-MM-DD (UTC)');
   const from = Date.parse(day + 'T00:00:00Z');
   if (!Number.isFinite(from) || new Date(from).toISOString().slice(0, 10) !== day) throw new Error('无效日期');
-  const data = await db.prepare(`SELECT ${historySelect} FROM snapshots WHERE collected_at >= ? AND collected_at < ? ORDER BY collected_at LIMIT 1440`).bind(from, from + 86400000).all();
+  const data = await db.prepare(`SELECT ${historySelect} FROM snapshots WHERE collected_at >= ? AND collected_at < ? ORDER BY collected_at LIMIT 1440`).bind(from, Math.min(from + 86400000, now + 1)).all();
   const escape = x => x === null || x === undefined ? '' : `"${String(x).replaceAll('"', '""')}"`;
   return exportColumns.join(',') + '\n' + (data.results ?? []).map(r => exportColumns.map(k => escape(r[k])).join(',')).join('\n') + '\n';
 }

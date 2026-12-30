@@ -1,38 +1,23 @@
-// Trader net exposure vs LP bankroll: 15-minute history (minute archive + on-chain backfill) plus the live point.
+// Trader net exposure vs LP bankroll: 15-minute history (minute archive + on-chain backfill) plus the frozen snapshot as the last point.
 // Values missing in the source stay missing; lines break across gaps instead of interpolating.
 const COLS = { t: 0, lp: 1, tvl: 2, btcL: 3, btcS: 4, ethL: 5, ethS: 6, btcPx: 7, ethPx: 8, src: 9, samples: 10, upnl: 11 };
 const GAP_MS = 45 * 60000;
 const NS = 'http://www.w3.org/2000/svg';
 const fin = Number.isFinite;
-// Marked events (UTC), verified from Exchange logs and the public /query/accounts/{addr}/trades endpoint.
+// Marked events (t in UTC, text in Singapore time like the rest of the page), verified from Exchange logs and the public /query/accounts/{addr}/trades endpoint.
 // 11-13: one account closed three month-old high-leverage shorts (blocks 51144536–51144540); LP paid the
 // realized profit, then the account withdrew its whole balance (block 51144579). LP available only moves
 // when profit is realized, so the unrealized liability built up for weeks without showing on the LP line.
 export const EVENTS = Object.freeze([
   { t: Date.parse('2026-11-13T09:43:19Z'), block: 51144536,
-    zh: '11-13 09:43 一个账户平掉 3 张 10 月开的高杠杆空单（ETH 250x 与 40x、BTC 145x，保证金合计 6.5 万 U），已实现盈利 2.02M 由 LP 支付；09:44 提走全部 2.14M，treasury 同步减少',
-    en: '11-13 09:43 one account closed three high-leverage shorts opened in October (ETH 250x and 40x, BTC 145x; 65K U margin in total); LP paid the 2.02M realized profit, and the account withdrew its full 2.14M at 09:44, reducing treasury',
+    zh: '11-13 17:43 一个账户平掉 3 张 10 月开的高杠杆空单（ETH 250x 与 40x、BTC 145x，保证金合计 6.5 万 U），已实现盈利 2.02M 由 LP 支付；17:44 提走全部 2.14M，treasury 同步减少',
+    en: '11-13 17:43 one account closed three high-leverage shorts opened in October (ETH 250x and 40x, BTC 145x; 65K U margin in total); LP paid the 2.02M realized profit, and the account withdrew its full 2.14M at 17:44, reducing treasury',
     short: { zh: '空单兑现 2.02M + 提现 2.14M', en: 'Shorts realized 2.02M + withdrew 2.14M' } },
 ]);
 
 const usd = v => !fin(v) ? '—' : (v < 0 ? '−' : '') + '$' + new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(Math.abs(v));
 const signedUsd = v => !fin(v) ? '—' : (v > 0 ? '+' : '') + usd(v);
 const pct = (v, d = 2) => !fin(v) ? '—' : (v > 0 ? '+' : '') + (v * 100).toFixed(d) + '%';
-
-// Long history (daily file from the archive server) + recent 15-minute points from the Worker's D1.
-// History wins where both exist; recent points extend it, and their mids extend the candle price lines.
-export function mergeSeries(history, recent) {
-  if (!history && !recent) return null;
-  const points = [...(history?.points ?? [])], end = points.at(-1)?.[0] ?? -Infinity;
-  for (const p of recent?.points ?? []) if (p[0] > end) points.push(p);
-  const prices = { ...(history?.prices ?? {}) };
-  for (const [coin, col] of [['BTC', 7], ['ETH', 8]]) {
-    const list = [...(prices[coin] ?? [])], last = list.at(-1)?.[0] ?? -Infinity;
-    for (const p of recent?.points ?? []) if (p[0] > last && Number.isFinite(p[col])) list.push([p[0], p[col]]);
-    prices[coin] = list;
-  }
-  return { ...(history ?? {}), points, prices, recentFrom: recent?.points?.[0]?.[0] ?? null };
-}
 
 export function livePoint(s) {
   if (!s) return null;
@@ -107,15 +92,23 @@ function text(x, y, value, anchor = 'start', color) {
 function hline(x1, x2, y, color, dash) { const el = document.createElementNS(NS, 'line'); Object.entries({ x1, x2, y1: y, y2: y, stroke: color }).forEach(([k, v]) => el.setAttribute(k, v)); if (dash) el.setAttribute('stroke-dasharray', dash); return el; }
 function vline(x, y1, y2, color, dash) { const el = document.createElementNS(NS, 'line'); Object.entries({ x1: x, x2: x, y1, y2, stroke: color }).forEach(([k, v]) => el.setAttribute(k, v)); if (dash) el.setAttribute('stroke-dasharray', dash); return el; }
 
-export function renderExposure({ series, snapshot, rangeDays, lang, time, $ }) {
+// The first three days on record hold open interest far above everything later ($6B at the peak against tens of
+// millions by November), which flattens the rest of the full-range chart.
+export const LAUNCH_MS = 3 * 86400000;
+export function rangeStart({ points, end, rangeDays, hideLaunch }) {
+  if (rangeDays > 0) return end - rangeDays * 86400000;
+  return hideLaunch && points.length ? points[0][COLS.t] + LAUNCH_MS : -Infinity;
+}
+
+export function renderExposure({ series, snapshot, rangeDays, hideLaunch = false, lang, time, $ }) {
   const zh = lang === 'zh', L = (a, b) => zh ? a : b;
-  const live = livePoint(snapshot), now = live?.[0] ?? Date.now();
+  const live = livePoint(snapshot), now = live?.[0] ?? series?.points?.at(-1)?.[0] ?? 0; // never the reader's clock
   const raw = [...(series?.points ?? [])];
   if (live && (!raw.length || live[0] > raw.at(-1)[0])) raw.push(live);
-  const from = rangeDays > 0 ? now - rangeDays * 86400000 : -Infinity;
+  const from = rangeStart({ points: raw, end: now, rangeDays, hideLaunch });
   const rows = raw.filter(p => p[COLS.t] >= from).map(derive);
 
-  // Current values (live snapshot first).
+  // Headline values come from the frozen snapshot.
   const cur = live ? derive(live) : rows.at(-1);
   const inst = Object.fromEntries((snapshot?.trading?.instruments ?? []).map(i => [i.symbol, i]));
   const mid = Object.fromEntries((snapshot?.markets ?? []).map(m => [m.coin, m.mid]));
@@ -211,7 +204,7 @@ export function renderExposure({ series, snapshot, rangeDays, lang, time, $ }) {
   svg.append(...line(rows.map(r => ({ t: r.t, v: r.lp })), x, s3.y, '#b9f2b0', 1.8));
   svg.append(text(X0 - 6, panels[2].top + 10, usd(s3.hi), 'end'), text(X0 - 6, panels[2].top + panels[2].h, usd(s3.lo), 'end'));
   label(panels[2], L('LP 可用余额', 'LP bankroll'), '#b9f2b0');
-  if (lps.length && fin(cap)) svg.append(text(X0, panels[2].top - 6, L(`- - 当前超额分配阈值 ${usd(cap)}`, `- - Current excess allocation threshold ${usd(cap)}`), 'start', '#f0d77a'));
+  if (lps.length && fin(cap)) svg.append(text(X0, panels[2].top - 6, L(`- - 超额分配阈值 ${usd(cap)}`, `- - Excess allocation threshold ${usd(cap)}`), 'start', '#f0d77a'));
 
   // Day ticks (Singapore time) along the bottom.
   const span = t1 - t0, step = span > 20 * 86400000 ? 5 * 86400000 : span > 6 * 86400000 ? 86400000 : span > 2 * 86400000 ? 12 * 3600000 : 6 * 3600000;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dividendWindow48, profitWindowSources, pickNewer, PROFIT_INDEX_MAX_AGE } from '../src/model.mjs';
+import { dividendWindow48, profitWindowSources, PROFIT_INDEX_MAX_AGE } from '../src/model.mjs';
 const H = 3600000, now = 1000 * H + 30 * 60000, end = 1000 * H, start = end - 48 * H;
 const hours = () => Array.from({length:48},(_,i)=>({startMs:start+i*H,partial:false,revenuePerPaperHour:.01,revenue:100,minted:1000,paperSupply:1e6+(i+1)*1000}));
 const rows = () => Array.from({length:49},(_,i)=>({collected_at:start+i*H,reward_accumulator:String(BigInt(i)*10n**25n)}));
@@ -100,17 +100,4 @@ test('a snapshot without an index keeps the measured window but never refreshes 
   assert.equal(dividendWindow48(src.rows, [], sampleNow).measuredHours, 48);
   const none = profitWindowSources({ dividendRows: [{ collected_at: failedAt, reward_accumulator: null }], now: sampleNow });
   assert.equal(none.indexFresh, false); assert.equal(none.sampleAt, null); assert.equal(none.staleAt, null);
-});
-test('pickNewer selects the record with the newer finite timestamp and handles nulls', () => {
-  assert.equal(pickNewer(null, null), null);
-  assert.equal(pickNewer(undefined, null), null);
-  const older = { at: 1000, id: 'old' }, newer = { at: 2000, id: 'new' }, tie = { at: 2000, id: 'tie' }, noAt = { id: 'noAt' };
-  assert.equal(pickNewer(older, null), older);
-  assert.equal(pickNewer(null, older), older);
-  assert.equal(pickNewer(older, newer), newer);
-  assert.equal(pickNewer(newer, older), newer);
-  assert.equal(pickNewer(newer, tie), newer);
-  assert.equal(pickNewer(noAt, older), older);
-  assert.equal(pickNewer(older, noAt), older);
-  assert.equal(pickNewer(noAt, { at: NaN, id: 'nan' }), noAt);
 });

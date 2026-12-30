@@ -1,15 +1,13 @@
-import { makePlan, emissionRate, executionQueueStatus, dividendWindow48, profitWindowSources, pickNewer, breakEvenGrowth, breakEvenGrowthLabel, pairHedgeCost, burnEstimate, lpDrainRisk } from './model.mjs';
-import { FIELDS, TABLES, readProfitCache, writeProfitCache, validProfitCache } from './profit-cache.mjs';
+import { makePlan, emissionRate, dividendWindow48, profitWindowSources, breakEvenGrowth, breakEvenGrowthLabel, pairHedgeCost, burnEstimate, lpDrainRisk } from './model.mjs';
 import { language, initializeLanguage, translateMessage as t } from './i18n.mjs';
-import { renderExposure, mergeSeries } from './exposure.mjs';
+import { renderExposure } from './exposure.mjs';
 import { isPending, renderGovernanceTable } from './governance-view.mjs';
 import { buildAlerts, renderAlerts } from './alerts-view.mjs';
 import { renderSupplyChart } from './supply-chart.mjs';
 initializeLanguage();
 const $ = id => document.getElementById(id);
-let snapshot = null, stored = null, plan = null, history = [], refreshing = false, historyRefreshing = false, networkHealthy = false;
-let profitHistoryState = 'loading', profitCache = null, dividendRows = [], exposureSeries = null;
-try { profitCache = readProfitCache(localStorage); } catch {}
+// Everything shown comes from /frozen/*.json, and every age is measured at the freeze, not at the reader's clock.
+let snapshot = null, plan = null, history = [], historyFailed = false, dividendRows = [], exposureSeries = null;
 const number = (value, digits = 2) => value === null || value === undefined || !Number.isFinite(value) ? '不可用' : value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const money = value => number(value) + (Number.isFinite(value) ? ' U' : '');
 const PAPER_DISPLAY_QUANTITY = 10000;
@@ -20,96 +18,48 @@ const preciseMoney = value => precise(value) + (Number.isFinite(value) ? ' U' : 
 const paperUnitPrecise = value => preciseMoney(Number.isFinite(value) ? value * PAPER_DISPLAY_QUANTITY : null);
 const compact = value => Number.isFinite(value) ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(value) : '不可用';
 const time = value => Number.isFinite(value) ? new Date(value).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-GB', { timeZone: 'Asia/Singapore', hour12: false }) : '不可用';
-const age = value => Number.isFinite(value) ? Math.max(0, Math.round((Date.now() - value) / 1000)) + ' s' : '不可用';
 const el = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = t(text); if (className) node.className = className; return node; };
 const set = (id, text) => { $(id).textContent = t(text); };
 const pnlClass = value => Number.isFinite(value) && value >= 0 ? 'pos' : 'neg';
 function config() { const c = {}; for (const k of ['margin', 'paperLeverage', 'hedgeLeverage', 'lossBudget', 'takerFeeBps', 'exitSlippageBps', 'holdingHours']) c[k] = Number($(k).value); c.paperLong = $('direction').value === 'long'; return c; }
 
-function showProfitCache() {
-  if (!validProfitCache(profitCache)) return false;
-  for (const id of FIELDS) set(id, profitCache.fields[id]);
-  for (const id of Object.keys(TABLES)) $(id).replaceChildren(...profitCache.tables[id].map(row => {
-    const tr = el('tr', undefined, row.className);
-    for (const cell of row.cells) { const td = el('td', cell.text); td.title = t(cell.title); td.colSpan = cell.span ?? 1; tr.append(td); }
-    return tr;
-  }));
-  set('profitFreshness', '缓存 · 数据更新于 ' + time(profitCache.sampleAt) + ' · ' + (profitHistoryState === 'loading' ? '正在更新' : profitHistoryState === 'failed' ? '历史加载失败，先用上次结果' : '最新窗口数据不够算回本，先用上次结果') + '；下面整块是旧值');
-  return true;
-}
-function rememberProfit(sampleAt) {
-  if (profitCache?.sampleAt === sampleAt && profitCache.fields.paperYieldNote === $('paperYieldNote').textContent && Date.now() - profitCache.savedAt < 60000) return;
-  const value = { version: 2, sampleAt, savedAt: Date.now(),
-    fields: Object.fromEntries(FIELDS.map(id => [id, $(id).textContent])),
-    tables: Object.fromEntries(Object.keys(TABLES).map(id => [id, [...$(id).rows].map(row => ({
-      className: row.classList.contains('inactive-path') ? 'inactive-path' : '', cells: [...row.cells].map(cell => ({ text: cell.textContent, title: cell.title, span: cell.colSpan }))
-    }))])) };
-  if (validProfitCache(value)) { profitCache = value; try { writeProfitCache(localStorage, value); } catch {} }
-}
-
 function render() {
   if (!snapshot) return;
   const s = snapshot, p = s.paper;
-  const fresh = networkHealthy && ['summary', 'queue', 'trading', 'context', 'paperBbo'].every(k => s.sources[k]?.ok && Date.now() - s.sources[k].at <= 30000);
-  $('connection').className = 'status ' + (fresh ? 'ok' : 'bad'); set('connection', fresh ? '已连接 · ' + age(s.completedAt) : '数据过期 / 来源故障');
   set('updated', time(s.collectedAt)); set('supply', compact(p?.supply)); set('mintRate', number(emissionRate(p), 3)); set('pending', compact(p?.pendingRewards) + ' U'); set('lp', compact(s.balances?.lp) + ' U');
   const chainCap = s.sources.tokenomics?.ok && Number.isFinite(s.tokenomics?.cap) ? s.tokenomics.cap : null;
   // 阈值优先用链上 Tokenomics 直读；读取失败时退回官方接口值并注明来源。
   set('capNote', '超额分配阈值 ' + compact(chainCap ?? p?.cap) + ' U' + (chainCap !== null ? ' · 链上直读' : Number.isFinite(p?.cap) ? ' · 接口值（链上读取失败）' : '')); set('staked', compact(p?.staked));
   set('stakeNote', p && p.supply > 0 ? '占供应 ' + number(p.staked / p.supply * 100, 4) + '%' : '不可用');
   set('queue', s.queue ? compact(s.queue.total) + ' U' : '不可用'); set('queueNote', s.queue ? s.queue.count + ' 笔待兑付，跟下单队列无关' : '兑付状态未知');
-  const q = s.executionQueue, execution = executionQueueStatus(s);
-  // Without the official order preview the section shrinks to a single line of global counts.
-  const compactQueue = !(q?.available && q.preview?.length);
-  $('executionPanel').classList.toggle('compact', compactQueue);
-  $('executionSummary').textContent = !q?.available ? (language === 'zh' ? '下单队列数据拿不到。' : 'Execution queue status unavailable.')
-    : language === 'zh' ? `等待 ${number(q.queuedIntents, 0)} 笔 / 已提交 ${number(q.submittedIntents, 0)} 笔 · 已提交 Gas 压力 ${number(q.saturationPct, 1)}% · 合计约 ${number(q.capacityBlocks, 0)} 块容量。官方没给排队顺序，要等多久、自己排第几都看不到。`
-    : `Queued ${number(q.queuedIntents, 0)} / submitted ${number(q.submittedIntents, 0)} globally · submitted gas pressure ${number(q.saturationPct, 1)}% · about ${number(q.capacityBlocks, 0)} blocks of capacity · no official order preview, so wait time is unknown; personal rank not connected.`;
-  const aggregateFresh = networkHealthy && q?.available && Date.now() - q.sourceAt <= 15000;
-  set('executionState', aggregateFresh && q.previewAvailable === false ? '全局数据正常 · 没有排队顺序' : !networkHealthy || !execution.fresh ? '过期 / 不可用' : execution.busy ? '队列拥堵' : '快照有效 · ' + age(q.sourceAt));
-  set('executionCount', q?.available ? number(q.queuedIntents, 0) + ' / ' + number(q.submittedIntents, 0) : '不可用');
-  set('executionBlocks', q?.available ? number(q.capacityBlocks, 0) + ' 块' : '不可用');
-  set('executionPressure', q?.available ? number(q.saturationPct, 1) + '%' : '不可用');
-  set('executionOldest', execution.fresh ? number(execution.oldestPreviewSeconds, 1) + ' s' : '不可用');
-  set('executionNote', execution.reason + '。不查个人排名；从预览里消失不等于成交。');
-  const actionNames = { openPosition: '开仓', closePositions: '平仓', paperStake: '质押', paperUnstake: '解除质押', paperClaim: '领取分红', paperDistribute: '分配', registerSessionKey: '会话授权', withdrawToCore: '提现' };
-  $('executionPreview').replaceChildren(...(q?.available && q.preview.length ? q.preview.map((p, idx) => { const tr = el('tr'); [idx + 1, actionNames[p.action] ?? p.action, '类别 ' + p.priorityClass, p.estimatedGas, age(p.acceptedAt)].forEach(x => tr.append(el('td', x))); return tr; }) : [(() => { const tr = el('tr'), td = el('td', q?.previewAvailable === false ? '官方没给排队顺序，等了多久不知道；全局笔数可看' : q?.available ? '当前队列为空' : '没有有效数据，不等于没人排队'); td.colSpan = 5; tr.append(td); return tr; })()]));
-  set('notice', !fresh ? '数据源出错或超过 30 秒没更新，下面是旧值。' : p?.staked === 0 ? '当前质押量为 0，待分配奖励说明不了能不能回本。PAPER 没有核实过的市价。' : 'PAPER 没有核实过的市价。收益看实际分红指数和领取记录，待分配的不算到手。');
-  $('sources').replaceChildren(...Object.entries(s.sources).map(([name, source]) => { const row = el('div', undefined, 'source'); row.append(el('span', name), el('span', source.disabled ? source.reason : source.ok ? age(source.at) + (source.retained ? ' · 后台定时采集' : '') : source.error, source.disabled ? 'subtle' : source.ok && Date.now() - source.at <= (source.retained ? 10 * 60000 : 30000) ? 'pos' : 'neg')); return row; }));
+  const q = s.executionQueue;
+  $('executionSummary').textContent = !q?.available ? '' : language === 'zh' ? `已停止采集，不再更新。冻结时等待 ${number(q.queuedIntents, 0)} 笔 / 已提交 ${number(q.submittedIntents, 0)} 笔。`
+    : `Collection has stopped. At the freeze: queued ${number(q.queuedIntents, 0)} / submitted ${number(q.submittedIntents, 0)}.`;
+  set('notice', p?.staked === 0 ? '当前质押量为 0，待分配奖励说明不了能不能回本。PAPER 没有核实过的市价。' : 'PAPER 没有核实过的市价。收益看实际分红指数和领取记录，待分配的不算到手。');
+  $('sources').replaceChildren(...Object.entries(s.sources).map(([name, source]) => { const row = el('div', undefined, 'source'); row.append(el('span', name), el('span', '已暂停采集' + (source.at ? ' · 最后一次 ' + time(source.at) : ''), 'subtle')); return row; }));
   set('distribution', s.latestDistribution ? time(s.latestDistribution.at) : s.sources.paperActivity?.ok ? '暂无分配记录' : '不可用');
   set('distributionNote', s.latestDistribution ? '这次分配 ' + money(s.latestDistribution.amount) : '等待官方分配记录');
   renderPlan(); renderHistory(); renderPath(); renderRisk();
 }
 
-// 风险与规则变更：治理排程与网页版本取 /api/live 与 /api/latest 中较新记录，其余用实时快照。
 function drawExposure() {
-  try { renderExposure({ series: exposureSeries, snapshot, rangeDays: Number($('exposureRange').value), lang: language, time, $ }); } catch (error) { $('exposureState').textContent = String(error.message ?? error); }
-}
-// Long history is rebuilt daily by the archive server into the public data repository; the Worker supplies the last 14 days.
-// A local development file (/exposure-series.json, served by scripts/server.mjs) takes precedence when present.
-const SERIES_URL = 'https://raw.githubusercontent.com/bibi45c/papertrade-monitor-data/main/series/exposure-series.json';
-async function loadExposure() {
-  const get = async url => { try { const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20000) }); return r.ok ? await r.json() : null; } catch { return null; } };
-  const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
-  const history = (isLocal ? await get('/exposure-series.json') : null) ?? await get(SERIES_URL);
-  // Only the part the daily file lacks, rounded to the hour so viewers share the edge-cached response.
-  const since = history?.points?.length ? Math.floor(history.points.at(-1)[0] / 3600000) * 3600000 : null;
-  const recent = await get('/api/exposure?days=14' + (since ? '&since=' + since : ''));
-  exposureSeries = mergeSeries(history, recent);
-  drawExposure();
+  const rangeDays = Number($('exposureRange').value), toggle = $('hideLaunch');
+  toggle.hidden = rangeDays !== 0; // only the full range reaches back to the launch
+  try { renderExposure({ series: exposureSeries, snapshot, rangeDays, hideLaunch: toggle.getAttribute('aria-pressed') === 'true', lang: language, time, $ }); } catch (error) { $('exposureState').textContent = String(error.message ?? error); }
 }
 function renderRisk() {
   if (!snapshot) return;
-  const s = snapshot, g = pickNewer(s.governance, stored?.governance), now = Date.now(), pct = v => v === null || v === undefined ? '5% 内不会' : number(v * 100, 2) + '%';
+  const s = snapshot, g = s.governance, now = s.collectedAt, pct = v => v === null || v === undefined ? '5% 内不会' : number(v * 100, 2) + '%';
   const ops = g?.operations ?? [], cap = s.paper?.cap, pending = ops.filter(o => isPending(o, cap));
   set('govCount', g ? String(pending.length) : '不可用');
   const next = pending.map(o => o.readyAt).sort((a, b) => a - b)[0];
-  set('govNote', !g ? '还没有治理扫描数据' : (g.stale || now - g.at > 10 * 60000 ? '扫描失败或过期，先用旧记录 · ' : '') + (next ? '最早 ' + time(next) + ' 可执行（' + number((next - now) / 86400000, 1) + ' 天）' : '已知记录里没有待执行的') + ' · 已扫到区块 ' + (g.lastScannedBlock ?? '—') + (g.gaps?.length ? ' · ' + g.gaps.length + ' 段缺口没补完，记录可能不全' : ''));
-  renderGovernanceTable({ ops, now, time, cap, lang: language, number, available: !!g });
-  const web = pickNewer(s.web, stored?.web);
-  const alerts = buildAlerts({ listing: s.listing, web, events: g?.recentEvents, lang: language, time, now });
+  set('govNote', !g ? '还没有治理扫描数据' : (next ? '最早 ' + time(next) : '冻结时没有待执行的') + ' · 已扫到区块 ' + (g.lastScannedBlock ?? '—'));
+  const rows = renderGovernanceTable({ ops, now, time, cap, lang: language, number, available: !!g }), open = $('govScroll').classList.contains('expanded');
+  $('govToggle').hidden = !rows.hidden; $('govToggle').setAttribute('aria-expanded', String(open));
+  $('govToggle').textContent = open ? (language === 'zh' ? '收起' : 'Collapse') : language === 'zh' ? `展开全部 ${rows.total} 条（含 ${rows.routine} 条 builder 批准）` : `Show all ${rows.total} (${rows.routine} builder approvals)`;
+  const alerts = buildAlerts({ listing: s.listing, web: s.web, events: g?.recentEvents, lang: language, time, now });
   set('listingCount', s.listing ? String(alerts.length) : '不可用');
-  set('listingNote', s.listing ? '当前市场：' + s.listing.symbols.join('、') : '交易参数不可用');
+  set('listingNote', s.listing ? '冻结时的市场：' + s.listing.symbols.join('、') : '交易参数不可用');
   renderAlerts($('listingTable'), alerts, { lang: language, emptyText: t(s.listing ? '只有 BTC、ETH，参数和上线时一样' : '交易参数拿不到，不等于没变化') });
   const r = s.lpRisk;
   set('lpCliffMove', !r ? '不可用' : r.flatRateActive ? '已低于 200 万' : pct(r.up.toCliff));
@@ -117,20 +67,19 @@ function renderRisk() {
   $('lpRiskTable').replaceChildren(...(r ? [...r.legs.map(l => { const tr = el('tr'); [l.symbol, compact(l.net) + ' U（多 ' + compact(l.long) + ' / 空 ' + compact(l.short) + '）', '—', '—'].forEach(x => tr.append(el('td', x))); return tr; }), ...(r.skipped ?? []).map(symbol => { const tr = el('tr'); [symbol, '未计入（无 Paper 报价）', '—', '—'].forEach(x => tr.append(el('td', x))); return tr; }), (() => { const tr = el('tr'); ['合计（同涨同跌）', compact(r.netNotional) + ' U', pct(r.up.toCliff) + ' / ' + pct(r.up.toZero), pct(r.down.toCliff) + ' / ' + pct(r.down.toZero)].forEach(x => tr.append(el('td', x))); return tr; })()] : [(() => { const tr = el('tr'), td = el('td', '不可用'); td.colSpan = 4; tr.append(td); return tr; })()]));
   const ev = s.events?.events ?? [], first = ev[0];
   set('nextEvent', first ? (first.inWindow ? '进行中 · ' : '') + first.name : s.events?.calendarExhausted ? '日历需续表' : '不可用');
-  set('nextEventNote', first ? time(first.at) + '（' + number((first.at - now) / 3600000, 1) + ' 小时后）' + (ev[1] ? ' · 之后 ' + ev[1].name + ' ' + time(ev[1].at) : '') : 'FOMC、CPI、非农前后 30 分钟波动大');
+  set('nextEventNote', first ? time(first.at) + (ev[1] ? ' · 之后 ' + ev[1].name + ' ' + time(ev[1].at) : '') : 'FOMC、CPI、非农前后 30 分钟波动大');
   const level = alerts.some(a => a.level === 'critical') ? '严重：新市场可能跳空' : first?.inWindow ? '宏观事件窗口：跳空、打穿 LP 的风险上升' : r && !r.flatRateActive && r.up.toCliff !== null && r.up.toCliff < 0.01 ? 'LP 缓冲薄：涨 ' + pct(r.up.toCliff) + ' 即跌破 200 万' : alerts.length ? '有变化，需要看' : '平稳';
-  set('riskState', level);
+  set('riskState', '冻结时 · ' + level);
 }
 
 function renderPath() {
   if (!snapshot) return;
-  const s = snapshot, now = Date.now(), rate = emissionRate(s.paper), btc = s.trading?.instruments?.find(i => i.symbol === 'BTC');
-  const sources = profitWindowSources({ dividendRows, profitHistoryState, protocolHours: s.protocolHours ?? [], hourlySource: s.sources.protocolHistory, now });
+  const s = snapshot, now = s.collectedAt, rate = emissionRate(s.paper), btc = s.trading?.instruments?.find(i => i.symbol === 'BTC');
+  const sources = profitWindowSources({ dividendRows, protocolHours: s.protocolHours ?? [], hourlySource: s.sources.protocolHistory, now });
   const window = dividendWindow48(sources.rows, sources.protocolHours, now);
   const sampleAt = sources.sampleAt, k = window.incomePerNewPaper;
-  if (!window.available && showProfitCache()) return;
-  const missing = profitHistoryState === 'loading' ? '正在读取历史…' : profitHistoryState === 'failed' ? '历史读取失败' : '样本不足';
-  const freshnessNote = sampleAt ? ' · 更新于 ' + time(sampleAt) : profitHistoryState === 'ready' && sources.staleAt ? ' · 已过期，上次更新 ' + time(sources.staleAt) : ' · 等待数据';
+  const missing = '样本不足';
+  const freshnessNote = sampleAt ? ' · 更新于 ' + time(sampleAt) : '';
   set('profitFreshness', '统计窗口：' + time(window.startAt) + ' — ' + time(window.endAt) + ' · 有效 ' + window.validHours + '/48 小时 · 加权覆盖 ' + number(window.coverage * 100, 1) + '%' + freshnessNote);
   set('incomePerNew', k === null ? missing : paperUnitPrecise(k));
   set('incomePerNewNote', '48 小时加权：已分配收入 ÷ 新铸 PAPER，不含待分配');
@@ -138,8 +87,7 @@ function renderPath() {
   set('paperYield', window.available ? paperUnitPrecise(window.weightedPerPaperHour) + ' / 小时' : missing);
   set('paperYieldNote', (window.estimatedHours ? '估算，缺的用小时统计补' : '实测分红指数') + ' · 实测 ' + window.measuredHours + ' / 估算 ' + window.estimatedHours + ' 小时 · 不加权均值 ' + paperUnitPrecise(window.meanPerPaperHour) + '/小时，历史不代表以后');
   const cost = btc && rate !== null ? pairHedgeCost(btc, rate, .01) : null;
-  const costFresh = networkHealthy && ['summary', 'trading'].every(key => s.sources[key]?.ok && Date.now() - s.sources[key].at <= 30000);
-  set('currentCost', costFresh ? paperUnitMoney(cost?.costPerPaper) : '参数过期 / 不可用');
+  set('currentCost', paperUnitMoney(cost?.costPerPaper));
   set('currentCostNote', 'Paper 等量多空，价格动 1% 一起平的净亏 · 参数 ' + time(s.sources.trading?.at) + '；没算 gas，不是保证金或市价');
   set('supplyGrowth', window.supplyGrowth !== null ? '×' + number(window.supplyGrowth, 4) : '不可用');
   const paths = [];
@@ -148,28 +96,26 @@ function renderPath() {
   }
   if (plan?.scenarios) {
     const prob = Number($('lossProbability').value) / 100, [loss, win] = plan.scenarios;
-    if (prob > 0 && prob <= 1 && loss.mintedPaper > 0) paths.push([`HL 对冲 · 当前计算器 ${plan.config.paperLeverage}x`, Math.max(0, -(prob * loss.pnl + (1 - prob) * win.pnl)) / (prob * loss.mintedPaper), `按输入 ${number(prob * 100, 0)}% 亏损概率，两腿排队时还有敞口`]);
+    if (prob > 0 && prob <= 1 && loss.mintedPaper > 0) paths.push([`HL 对冲 ${plan.config.paperLeverage}x`, Math.max(0, -(prob * loss.pnl + (1 - prob) * win.pnl)) / (prob * loss.mintedPaper), `按输入 ${number(prob * 100, 0)}% 亏损概率，两腿排队时还有敞口`]);
   }
-  if (!paths.some(([name]) => name.startsWith('HL 对冲'))) paths.push(['HL 对冲 · 当前计算器', null, '参数或数据不够，没法算']);
-  $('pathCompare').replaceChildren(...paths.map(([name, cost, note]) => { const tr = el('tr', undefined, name.startsWith('HL 对冲') ? 'inactive-path' : undefined); [name, costFresh ? paperUnitMoney(cost) : '参数过期 / 不可用', note].forEach(x => tr.append(el('td', x))); return tr; }));
+  if (!paths.some(([name]) => name.startsWith('HL 对冲'))) paths.push(['HL 对冲', null, '参数或数据不够，没法算']);
+  $('pathCompare').replaceChildren(...paths.map(([name, cost, note]) => { const tr = el('tr', undefined, name.startsWith('HL 对冲') ? 'inactive-path' : undefined); [name, paperUnitMoney(cost), note].forEach(x => tr.append(el('td', x))); return tr; }));
   $('pathTable').replaceChildren(...paths.map(([name, cost, note]) => {
     const g = breakEvenGrowth(cost, k), tr = el('tr', undefined, name.startsWith('HL 对冲') ? 'inactive-path' : undefined);
-    [name, paperUnitMoney(cost), g === null && profitHistoryState !== 'ready' ? missing : breakEvenGrowthLabel(g), note].forEach((x, i) => { const td = el('td', x); if (i === 2 && g !== null) td.title = t('原始倍数：' + String(g) + '；前提是收入比率不变，不是收益预测'); tr.append(td); }); return tr;
+    [name, paperUnitMoney(cost), breakEvenGrowthLabel(g), note].forEach((x, i) => { const td = el('td', x); if (i === 2 && g !== null) td.title = t('原始倍数：' + String(g) + '；前提是收入比率不变，不是收益预测'); tr.append(td); }); return tr;
   }));
   set('pathState', window.available ? '48 小时加权 · 12 小时半衰期 · ' + (window.estimatedHours ? '估算' : '实测') : missing + ' · 不外推');
   set('burnHeading', '1000 U · 50% 胜率 · 最小名义 ' + number(s.trading?.minimumOpenNotional, 0) + ' U');
   const burns = btc && rate !== null ? [['1000x · 亏损边爆仓', 1000, null], ['500x · 亏损边爆仓', 500, null], ['100x · 0.5% 平仓', 100, 0.005], ['50x · 1% 平仓', 50, 0.01], ['20x · 2% 平仓', 20, 0.02]].map(([name, lev, move]) => [name, burnEstimate({ instrument: btc, mintRate: rate, notional: Math.max(s.trading.minimumOpenNotional, s.trading.minimumMargin * lev), leverage: lev, move })]) : [];
   $('burnTable').replaceChildren(...(burns.length ? burns.map(([name, b]) => { const tr = el('tr'); (b ? [name, money(b.margin), number(b.distance * 100, 3) + '%', money(b.expectedLossPerTrade), paperUnitMoney(b.costPerPaper), compact(b.expectedPaper), number(b.expectedTrades, 0)] : [name, '不可用', '', '', '', '', '']).forEach(x => tr.append(el('td', x))); return tr; }) : [(() => { const tr = el('tr'), td = el('td', '等待铸币率与交易参数'); td.colSpan = 7; tr.append(td); return tr; })()]));
   const hours = s.protocolHours;
-  $('protocolHours').replaceChildren(...(hours?.length ? [...hours].reverse().map(h => { const tr = el('tr'); [time(h.startMs).slice(0, -3) + (h.partial ? '（进行中）' : ''), compact(h.revenue) + ' U', compact(h.minted), h.revenuePerNewPaper === null ? '—' : paperUnitPrecise(h.revenuePerNewPaper), h.revenuePerPaperHour === null ? '—' : paperUnitPrecise(h.revenuePerPaperHour), compact(h.traderPnl) + ' U', compact(h.liquidationNotional) + ' U'].forEach((x, i) => tr.append(el('td', x, i === 5 ? pnlClass(h.traderPnl) : undefined))); return tr; }) : [(() => { const tr = el('tr'), td = el('td', s.sources.protocolHistory?.ok ? '尚无交易小时' : '官方小时统计不可用'); td.colSpan = 7; tr.append(td); return tr; })()]));
-  if (window.available && costFresh && Number.isFinite(sampleAt)) rememberProfit(sampleAt);
+  $('protocolHours').replaceChildren(...(hours?.length ? [...hours].reverse().map(h => { const tr = el('tr'); [time(h.startMs).slice(0, -3) + (h.partial ? (language === 'zh' ? '（截至 ' : ' (through ') + time(s.sources.protocolHistory.at).slice(-8, -3) + (language === 'zh' ? '）' : ')') : ''), compact(h.revenue) + ' U', compact(h.minted), h.revenuePerNewPaper === null ? '—' : paperUnitPrecise(h.revenuePerNewPaper), h.revenuePerPaperHour === null ? '—' : paperUnitPrecise(h.revenuePerPaperHour), compact(h.traderPnl) + ' U', compact(h.liquidationNotional) + ' U'].forEach((x, i) => tr.append(el('td', x, i === 5 ? pnlClass(h.traderPnl) : undefined))); return tr; }) : [(() => { const tr = el('tr'), td = el('td', s.sources.protocolHistory?.ok ? '尚无交易小时' : '官方小时统计不可用'); td.colSpan = 7; tr.append(td); return tr; })()]));
 }
 
 function renderPlan() {
   if (!snapshot) return;
-  try { plan = makePlan(snapshot, $('coin').value, config()); }
+  try { plan = makePlan(snapshot, $('coin').value, config(), snapshot.collectedAt); }
   catch { plan = { ready: false, reasons: ['交易参数异常或输入无效'], warnings: [] }; }
-  if (!networkHealthy) { plan.ready = false; plan.reasons.push('网络连接失败，等待重新采集'); }
   $('planState').className = 'plan-state' + (plan.ready ? '' : ' blocked');
   set('planState', plan.ready ? '参数检查通过 · 仅供手动评估，不代表保证盈利' : '方案阻止：' + plan.reasons.join('；'));
   $('copyPlan').disabled = !plan.ready;
@@ -200,6 +146,10 @@ function renderPlan() {
 }
 
 function renderHistory() {
+  if (historyFailed) {
+    for (const id of ['historyState', 'executionHistory']) set(id, '数据读取失败，请刷新页面');
+    set('dilution', '不可用'); set('periodDividend', '不可用'); $('historyChart').replaceChildren(); return;
+  }
   const queues = history.filter(r => Number.isFinite(r.execution_queued));
   set('executionHistory', queues.length ? `本区间 ${queues.length} 条排队记录，等待 ${number(Math.min(...queues.map(r => r.execution_queued)), 0)}–${number(Math.max(...queues.map(r => r.execution_queued)), 0)} 笔，最新 ${time(queues.at(-1).execution_source_at)}。CSV 里也有。` : '这段时间没有排队记录，不是 0 笔');
   const valid = history.filter(r => r.paper_supply !== null && Number.isFinite(r.paper_supply));
@@ -213,33 +163,36 @@ function renderHistory() {
   } else { set('dilution', '样本不足'); set('periodDividend', '样本不足'); }
 }
 
-async function refresh() {
-  if (refreshing) return; refreshing = true;
-  try { const response = await fetch('/api/live', { cache: 'no-store', signal: AbortSignal.timeout(25000) }); if (!response.ok) throw new Error('API unavailable'); snapshot = await response.json(); if (snapshot.lpRiskDeferred) snapshot.lpRisk = lpDrainRisk(snapshot); networkHealthy = true; render(); drawExposure(); }
-  catch { networkHealthy = false; $('connection').className = 'status bad'; set('connection', '连接失败'); set('notice', '连接断了，下面是旧数据，恢复后自动更新。'); renderPlan(); }
-  finally { refreshing = false; }
-}
-async function refreshHistory() {
-  if (historyRefreshing) return; historyRefreshing = true;
+const read = async name => { const r = await fetch('/frozen/' + name, { signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+async function loadPage() {
   try {
-    const read = async path => { const r = await fetch(path, { signal: AbortSignal.timeout(15000) }); const data = await r.json(); if (!r.ok) throw new Error(data.error ?? '历史请求失败'); return data; };
-    const rows = async hours => { const data = await read('/api/history?hours=' + hours); if (!Array.isArray(data.rows)) throw new Error('历史格式异常'); return data.rows; };
-    const selectedHours = Number($('historyHours').value);
-    const minute = read('/api/dividend-history').then(value => { if (!Array.isArray(value.rows)) throw new Error('分红历史格式异常'); dividendRows = value.rows; profitHistoryState = 'ready'; renderPath(); return value.rows; }).catch(error => { profitHistoryState = 'failed'; renderPath(); throw error; });
-    const selected = rows(selectedHours);
-    const results = await Promise.allSettled([selected, minute, read('/api/latest')]);
-    if (results[0].status === 'fulfilled') history = results[0].value;
-    if (results[2].status === 'fulfilled') stored = results[2].value.snapshot;
-    renderHistory(); renderPlan(); renderPath(); renderRisk();
-    const failure = results.find(r => r.status === 'rejected'); if (failure) set('historyState', '部分历史加载失败：' + failure.reason.message);
+    const page = await read('page.json');
+    snapshot = page.snapshot; dividendRows = page.dividendRows;
+    if (snapshot.lpRiskDeferred) snapshot.lpRisk = lpDrainRisk(snapshot);
+    render(); drawExposure();
+  } catch { $('connection').className = 'status bad'; set('connection', '数据读取失败，请刷新页面'); set('notice', '数据读取失败，请刷新页面'); }
+}
+async function loadExposure() {
+  try { exposureSeries = await read('exposure.json'); drawExposure(); }
+  catch { set('exposureState', '数据读取失败，请刷新页面'); }
+}
+async function loadHistory() {
+  const hours = $('historyHours').value;
+  try {
+    const { rows } = await read(`history-${hours}.json`);
+    if (hours !== $('historyHours').value) return; // another range was picked while this one loaded
+    history = rows; historyFailed = false;
+  } catch {
+    if (hours !== $('historyHours').value) return;
+    history = []; historyFailed = true; // never leave another range's chart under this label
   }
-  catch (error) { set('historyState', error.message); }
-  finally { historyRefreshing = false; }
+  renderHistory(); renderPlan(); renderPath();
 }
 $('config').addEventListener('input', () => { renderPlan(); renderPath(); });
-$('historyHours').addEventListener('change', refreshHistory);
+$('historyHours').addEventListener('change', loadHistory);
 $('exposureRange').addEventListener('change', drawExposure);
-$('exportDay').value = new Date().toISOString().slice(0, 10);
+$('hideLaunch').addEventListener('click', () => { const b = $('hideLaunch'); b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); drawExposure(); });
+$('govToggle').addEventListener('click', () => { $('govScroll').classList.toggle('expanded'); $('govScroll').scrollTop = 0; renderRisk(); });
 const updateExport = () => $('exportLink').href = '/api/export.csv?day=' + encodeURIComponent($('exportDay').value);
 $('exportDay').addEventListener('change', updateExport); updateExport();
 $('copyPlan').addEventListener('click', async () => {
@@ -247,8 +200,4 @@ $('copyPlan').addEventListener('click', async () => {
   const p = plan, text = [`${p.coin} 对冲方案（仅测算；确认实际成交后再匹配数量）`, `采集时间：${time(snapshot.collectedAt)}`, `Paper ${p.config.paperLong ? '多' : '空'}：${p.quantity} ${p.coin}，保证金 ${p.paperMargin.toFixed(4)} U，${p.config.paperLeverage}x，参考价 ${p.prices.paperEntry}`, `HL ${p.hedgeLong ? '多' : '空'}：${p.quantity} ${p.coin}，${p.config.hedgeLeverage}x，订单簿 VWAP ${p.hedgeEntry.toFixed(4)}，最低保证金估计 ${p.marginMinimum.toFixed(2)} U + 浮亏缓冲`, `先确认 Paper 提交/成交状态与真实入场价；HL 使用价格限制并匹配已成交数量；任何一腿失败即停止加仓，处理已有敞口。`, `止损/止盈参考价：${p.scenarios.map(b => b.exitMid.toFixed(4)).join(' / ')}；HL 平仓使用 reduce-only，数量以真实仓位为准。`, `Paper 亏损分支组合盈亏 ${p.scenarios[0].pnl.toFixed(4)} U / 铸币 ${p.scenarios[0].mintedPaper.toFixed(4)} PAPER`, `Paper 盈利分支组合盈亏 ${p.scenarios[1].pnl.toFixed(4)} U / 不铸币`, ...p.warnings].join('\n');
   try { await navigator.clipboard.writeText(t(text)); set('copyResult', '方案已复制；不会提交订单。'); } catch { set('copyResult', '浏览器禁止剪贴板，请根据上方参数手动操作。'); }
 });
-showProfitCache();
-await Promise.allSettled([refresh(), refreshHistory(), loadExposure()]);
-setInterval(loadExposure, 10 * 60000);
-setInterval(refresh, 10000); setInterval(refreshHistory, 5 * 60000);
-setInterval(() => { if (snapshot) render(); }, 5000);
+await Promise.allSettled([loadPage(), loadHistory(), loadExposure()]);

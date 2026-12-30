@@ -56,7 +56,7 @@ export function vwap(levels, quantity) {
   return null;
 }
 
-export function makePlan(snapshot, coin, input = {}) {
+export function makePlan(snapshot, coin, input = {}, now = Date.now()) {
   const config = { ...DEFAULTS, ...input }, reasons = [], warnings = [];
   for (const key of ['margin', 'paperLeverage', 'hedgeLeverage', 'lossBudget']) if (!positive(config[key])) reasons.push(`${key} 必须大于 0`);
   for (const key of ['paperLeverage', 'hedgeLeverage']) if (!Number.isSafeInteger(config[key])) reasons.push(`${key} 必须是整数`);
@@ -67,7 +67,6 @@ export function makePlan(snapshot, coin, input = {}) {
   if (reasons.length) return { ready: false, reasons, warnings, coin, config };
   const { paperMid, paperAt, bookAt, bids, asks } = market;
   if (!positive(paperMid)) reasons.push('Paper 链上 BBO 价格不可用');
-  const now = Date.now();
   if (!Number.isFinite(paperAt) || !Number.isFinite(bookAt) || now - paperAt > 30000 || now - bookAt > 30000 || paperAt > now + 5000 || bookAt > now + 5000) reasons.push('报价超过 30 秒或时间异常');
   if (!snapshot.sources?.summary?.ok || now - snapshot.sources.summary.at > 30000) reasons.push('Paper 协议统计过期或不可用');
   if (!snapshot.sources?.trading?.ok || now - snapshot.sources.trading.at > 30000) reasons.push('Paper 交易参数过期或不可用');
@@ -243,15 +242,6 @@ export function profitWindowSources({
     rows: indexFresh ? rows : [],
     protocolHours: hourlyFresh ? hours : [],
   };
-}
-
-// Pick whichever auxiliary record (/api/live vs /api/latest) has the newer finite `.at` timestamp.
-export function pickNewer(a, b) {
-  if (!a) return b ?? null;
-  if (!b) return a;
-  const aAt = Number.isFinite(a.at) ? a.at : -Infinity;
-  const bAt = Number.isFinite(b.at) ? b.at : -Infinity;
-  return bAt > aAt ? b : a;
 }
 
 // 回本所需供应增长：收入/新 PAPER 稳定为 k 时，之后供应增长 g 倍，每枚约得 k × ln(g)。

@@ -20,7 +20,7 @@ function listingAlert(a, L) {
       parts: [`${fmt(from)} → ${fmt(to)}`, note ? L(`；${note}`, field && a.symbol === '*' ? '; the market keeper can change it at any time' : '') : ''] };
   }
   const titles = { newMarket: ['新品种上线', 'New market listed'], status: ['交易状态变化', 'Trading status change'], removed: ['品种下架', 'Market removed'] };
-  return { level: a.level, title: titles[a.kind] ? L(...titles[a.kind]) : L('交易参数预警', 'Trading parameter alert'), parts: [a.detail] };
+  return { level: a.level, title: titles[a.kind] ? L(...titles[a.kind]) : L('交易参数预警', 'Trading parameter alert'), parts: [translateMessage(a.detail ?? '', L('zh', 'en'))] };
 }
 
 function builderAddress(call) {

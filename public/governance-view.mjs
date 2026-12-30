@@ -35,7 +35,7 @@ function describe(o, lang) {
     case '8a99d586': { const sec = numeric(args[0]); return { title: L('缩短 timelock 最短延迟', 'Shorten the timelock minimum delay'), parts: [L(`改为 ${sec.toLocaleString('en-US')} 秒（${sec / 86400} 天，原 7 天），以后上新、改参数、升级只要提前 ${sec / 86400} 天排程`, `Set to ${sec.toLocaleString('en-US')} s = ${sec / 86400} day (was 7 days); listings, parameter changes and upgrades now need only ${sec / 86400} day notice`)], warn: true }; }
     case '99a88ec4': return { title: L('升级代理合约', 'Upgrade a proxy contract'), parts: [L('代理 ', 'Proxy '), { addr: addressArg(o, 0) }, L(' → 新实现 ', ' → new implementation '), { addr: addressArg(o, 1) }] };
     case '54dc2a02': return { title: L('批准 Hyperliquid builder', 'Approve a Hyperliquid builder'), parts: [L('builder ', 'Builder '), { addr: addressArg(o, 0) }, L('，可对该账户的 Hyperliquid 下单收取 builder 费', ' may charge builder fees on this account\'s Hyperliquid orders')] };
-    default: return { title: o.label ?? L('未知操作', 'Unknown operation'), parts: [(Array.isArray(o.display) ? o.display : args).filter(scalar).join(', ')] };
+    default: return { title: o.label ? translateMessage(o.label, lang) : L('未知操作', 'Unknown operation'), parts: [(Array.isArray(o.display) ? o.display : args).filter(scalar).join(', ')] };
   }
 }
 
@@ -122,19 +122,30 @@ export function isPending(o, cap) {
   return Number.isFinite(o.readyAt) && !operationOutcome(o) && !(intendedCap > 0 && cap >= intendedCap);
 }
 
+// Builder approvals are routine: most rows, no effect on the protocol's rules.
+function isRoutine(o) {
+  const calls = o.kind === 'batchScheduled' ? array(o.batch) : [o];
+  return calls.length > 0 && calls.every(call => call?.selector === '54dc2a02');
+}
+const SHOWN = 5;
+
+// Pending rows and the newest SHOWN rule changes stay visible; the rest carry `gov-more` and open with the toggle.
 export function renderGovernanceTable({ ops, now, time, cap, lang, number, available }) {
   const zh = lang === 'zh', L = (a, b) => zh ? a : b, body = document.getElementById('govTable');
   const scheduled = ops.filter(o => Number.isFinite(o.readyAt));
   if (!scheduled.length) {
     const tr = document.createElement('tr'), td = document.createElement('td');
     td.colSpan = 4; td.textContent = available ? L('没有排程操作', 'No scheduled operations') : L('治理数据拿不到，不等于没有排程', 'Governance data unavailable; this does not mean nothing is scheduled');
-    tr.append(td); body.replaceChildren(tr); return;
+    tr.append(td); body.replaceChildren(tr); return { total: 0, hidden: 0, routine: 0 };
   }
   const state = o => !isPending(o, cap) ? 2 : o.readyAt <= now ? 1 : 0;
   const done = { executed: L('已执行', 'Executed'), cancelled: L('已取消', 'Cancelled'), unknown: L('已执行或取消', 'Executed or cancelled') };
   const sorted = scheduled.sort((a, b) => state(a) - state(b) || b.readyAt - a.readyAt);
+  let shown = 0, hidden = 0;
   body.replaceChildren(...sorted.map(o => {
-    const tr = document.createElement('tr'); tr.className = 'gov-row';
+    const visible = state(o) < 2 || (!isRoutine(o) && ++shown <= SHOWN);
+    if (!visible) hidden++;
+    const tr = document.createElement('tr'); tr.className = 'gov-row' + (visible ? '' : ' gov-more');
     const batch = o.kind === 'batchScheduled', d = batch ? describeBatch(o, lang) : describe(o, lang);
     const op = document.createElement('td'), title = document.createElement('div'), detail = document.createElement('div');
     title.className = 'op-title' + (d.warn ? ' warn' : ''); title.textContent = d.title;
@@ -157,4 +168,5 @@ export function renderGovernanceTable({ ops, now, time, cap, lang, number, avail
     tr.append(op, target, when, status);
     return tr;
   }));
+  return { total: sorted.length, hidden, routine: sorted.filter(isRoutine).length };
 }

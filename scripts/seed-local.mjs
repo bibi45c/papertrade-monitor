@@ -15,8 +15,10 @@ for (const m of ['0001_snapshots.sql', '0002_auxiliary.sql']) db.exec(readFileSy
 const { saveSnapshot } = await import('../src/storage.mjs');
 const shim = { prepare(sql) { let v = []; return { bind(...a) { v = a; return this; }, async run() { return db.prepare(sql).run(...v); } }; } };
 
+// Since the freeze /api/latest carries no auxiliary state; its own time stands in.
 const latest = (await (await fetch(BASE + '/api/latest')).json()).snapshot;
-const aux = { collectedAt: latest.auxiliaryAt, completedAt: latest.auxiliaryAt, governance: latest.governance, protocolHours: latest.protocolHours, web: latest.web,
+const auxiliaryAt = latest.auxiliaryAt ?? latest.collectedAt;
+const aux = { collectedAt: auxiliaryAt, completedAt: auxiliaryAt, governance: latest.governance, protocolHours: latest.protocolHours, web: latest.web,
   sources: Object.fromEntries(['governance', 'protocolHistory', 'web'].map(k => [k, latest.sources[k] ? { ...latest.sources[k], retained: undefined } : null])) };
 db.prepare("INSERT INTO auxiliary_state (name, updated_at, payload) VALUES ('current', ?, ?) ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at, payload = excluded.payload").run(aux.completedAt, JSON.stringify(aux));
 

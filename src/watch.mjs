@@ -477,7 +477,7 @@ export function instrumentChanges(trading) {
 export const EVENT_CALENDAR = Object.freeze([
   ['2026-10-14T12:30:00Z', 'US CPI（9 月）'], ['2026-10-15T12:30:00Z', 'US PPI（9 月）'], ['2026-10-28T18:00:00Z', 'FOMC 利率决议（18:30 记者会）'],
   ['2026-11-06T13:30:00Z', '非农就业（10 月）'], ['2026-11-10T13:30:00Z', 'US CPI（10 月）'], ['2026-12-04T13:30:00Z', '非农就业（11 月）'],
-  ['2026-12-09T19:00:00Z', 'FOMC 利率决议 + 经济预测（19:30 记者会）'], ['2026-12-10T13:30:00Z', 'US CPI（11 月）'], ['2027-01-13T13:30:00Z', 'US CPI（12 月）'],
+  ['2026-12-09T19:00:00Z', 'FOMC 利率决议 + 经济预测（19:30 记者会）'], ['2026-12-10T13:30:00Z', 'US CPI（11 月）'], ['2027-01-08T13:30:00Z', '非农就业（12 月）'], ['2027-01-13T13:30:00Z', 'US CPI（12 月）'],
 ].map(([at, name]) => ({ at: Date.parse(at), name })));
 
 export function upcomingEvents(now = Date.now(), count = 3, windowMs = 30 * 60000) {
