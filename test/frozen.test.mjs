@@ -50,7 +50,7 @@ test('no schedule remains and the API answers as of the freeze without collectin
   const db = { prepare(sql) { let args = []; return { bind(...a) { args = a; return this; }, run: async () => native.prepare(sql).run(...args), first: async () => native.prepare(sql).get(...args) ?? null, all: async () => ({ results: native.prepare(sql).all(...args) }) }; } };
   for (const collectedAt of [FROZEN_AT - 60000, FROZEN_AT, FROZEN_AT + 60000]) await saveSnapshot(db, { collectedAt, markets: [], rewardAccumulatorRaw: '1' });
   const get = async path => (await api(new Request('https://x' + path), db)).json();
-  // Clients of these two endpoints (scripts/seed-local.mjs, tabs opened before the freeze) rely on the full governance and
+  // Tabs opened before the freeze still read these two endpoints and rely on the full governance and
   // hourly records, which the stored minute rows only summarise. No database is involved.
   for (const snapshot of [await (await api(new Request('https://x/api/live'), null)).json(), (await get('/api/latest')).snapshot]) assert.deepEqual(snapshot, frozen('page.json').snapshot);
   assert.equal(frozen('page.json').snapshot.auxiliaryAt, FROZEN_AT);
