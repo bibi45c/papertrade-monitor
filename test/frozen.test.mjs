@@ -50,8 +50,10 @@ test('no schedule remains and the API answers as of the freeze without collectin
   const db = { prepare(sql) { let args = []; return { bind(...a) { args = a; return this; }, run: async () => native.prepare(sql).run(...args), first: async () => native.prepare(sql).get(...args) ?? null, all: async () => ({ results: native.prepare(sql).all(...args) }) }; } };
   for (const collectedAt of [FROZEN_AT - 60000, FROZEN_AT, FROZEN_AT + 60000]) await saveSnapshot(db, { collectedAt, markets: [], rewardAccumulatorRaw: '1' });
   const get = async path => (await api(new Request('https://x' + path), db)).json();
-  assert.equal((await get('/api/live')).collectedAt, FROZEN_AT);
-  assert.equal((await get('/api/latest')).snapshot.collectedAt, FROZEN_AT);
+  // Clients of these two endpoints (scripts/seed-local.mjs, tabs opened before the freeze) rely on the full governance and
+  // hourly records, which the stored minute rows only summarise. No database is involved.
+  for (const snapshot of [await (await api(new Request('https://x/api/live'), null)).json(), (await get('/api/latest')).snapshot]) assert.deepEqual(snapshot, frozen('page.json').snapshot);
+  assert.equal(frozen('page.json').snapshot.auxiliaryAt, FROZEN_AT);
   const minute = Math.floor(FROZEN_AT / 60000) * 60000;
   assert.deepEqual((await get('/api/history?hours=1')).rows.map(r => r.collected_at), [minute - 60000, minute]);
   assert.equal((await get('/api/dividend-history')).rows.at(-1).collected_at, minute);

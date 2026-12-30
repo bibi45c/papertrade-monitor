@@ -3,6 +3,7 @@ import { saveSnapshot, latestSnapshot, getHistory, getDividendHistory, getExposu
 import { collectAuxiliary } from './auxiliary.mjs';
 import { fillChainHourly } from './chain-index.mjs';
 import { FROZEN_AT } from './freeze.mjs';
+import frozen from '../public/frozen/page.json' with { type: 'json' };
 
 // 全部是公开只读数据且只接受 GET（无凭据），允许任意来源读取，供 juiceless.cn 看板卡片跨域取数。
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*' } });
@@ -20,10 +21,11 @@ export async function api(request, db) {
   const url = new URL(request.url);
   if (request.method !== 'GET') return json({ error: 'Only GET requests are accepted' }, 405);
   if (url.pathname === '/api/health') return json({ ok: true, storage: db ? 'configured' : 'unconfigured', mode: 'frozen', frozenAt: FROZEN_AT });
-  if (!db) return json({ error: '历史数据库尚未绑定。', storage: 'unconfigured' }, 503);
   // Collection has stopped: every endpoint answers as of the freeze. The page itself reads /frozen/*.json, not these.
-  if (url.pathname === '/api/live') return cached(request, 300, () => latestSnapshot(db, FROZEN_AT));
-  if (url.pathname === '/api/latest') return cached(request, 300, async () => ({ snapshot: await latestSnapshot(db, FROZEN_AT) }));
+  // The snapshot comes from the frozen file, complete with governance and hourly statistics; the D1 row holds only a summary of them.
+  if (url.pathname === '/api/live') return json(frozen.snapshot);
+  if (url.pathname === '/api/latest') return json({ snapshot: frozen.snapshot });
+  if (!db) return json({ error: '历史数据库尚未绑定。', storage: 'unconfigured' }, 503);
   if (url.pathname === '/api/archive') {
     const integerParam = (name, fallback) => { const value = url.searchParams.get(name); return value === null ? fallback : /^\d+$/.test(value) ? Number(value) : NaN; };
     try { return json(await exportSnapshots(db, { after: integerParam('after', 0), through: integerParam('through', Date.now()), limit: integerParam('limit', 120), withWindow: url.searchParams.get('window') === '1' })); }

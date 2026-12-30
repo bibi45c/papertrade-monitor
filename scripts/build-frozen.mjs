@@ -68,7 +68,7 @@ const [hours, gov, dividends, ...histories] = await Promise.all([protocolHours(s
 
 const fields = ['collected_at', 'paper_source_at', 'paper_supply', 'reward_accumulator', 'execution_source_at', 'execution_queued'];
 const files = {
-  'page.json': { frozenAt: FROZEN_AT, snapshot: { ...page, protocolHours: hours, governance: gov, events: upcomingEvents(FROZEN_AT) }, dividendRows: dividends.rows },
+  'page.json': { frozenAt: FROZEN_AT, snapshot: { ...page, protocolHours: hours, governance: gov, events: upcomingEvents(FROZEN_AT), auxiliaryAt: FROZEN_AT }, dividendRows: dividends.rows },
   'exposure.json': exposure(series, older),
   ...Object.fromEntries(histories.map(h => [`history-${h.hours}.json`, { hours: h.hours, rows: h.rows.map(r => Object.fromEntries(fields.map(f => [f, r[f] ?? null]))) }])),
 };

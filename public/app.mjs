@@ -176,14 +176,15 @@ async function loadExposure() {
   try { exposureSeries = await read('exposure.json'); drawExposure(); }
   catch { set('exposureState', '数据读取失败，请刷新页面'); }
 }
+let historyLoad = 0;
 async function loadHistory() {
-  const hours = $('historyHours').value;
+  const id = ++historyLoad, hours = $('historyHours').value; // only the newest request may update the chart
   try {
     const { rows } = await read(`history-${hours}.json`);
-    if (hours !== $('historyHours').value) return; // another range was picked while this one loaded
+    if (id !== historyLoad) return;
     history = rows; historyFailed = false;
   } catch {
-    if (hours !== $('historyHours').value) return;
+    if (id !== historyLoad) return;
     history = []; historyFailed = true; // never leave another range's chart under this label
   }
   renderHistory(); renderPlan(); renderPath();
