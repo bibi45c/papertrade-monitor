@@ -6,14 +6,12 @@
   if (!el) return;
   const site = 'https://bibi45.goatcounter.com', path = el.dataset.views;
   // 只在正式网址上计数：路径是写死的，本机预览、测试地址和别人 fork 的站点都会记到同一个数里。
-  // 官方脚本会直接读 localStorage，浏览器禁止存储时会报错，所以先试读，读不了就不计数
-  const live = ['juiceless.cn', 'papertrade-monitor.papertrade-monitor.workers.dev'].includes(location.hostname);
-  let storage = false;
-  try { storage = !!window.localStorage; } catch {}
-  if (live && storage) {
-    window.goatcounter = { path, endpoint: site + '/count' }; // 不带 ?lang=，两种语言算同一页
+  if (['juiceless.cn', 'papertrade-monitor.papertrade-monitor.workers.dev'].includes(location.hostname)) {
+    // 不带 ?lang=，两种语言算同一页。不让官方脚本自动计数，由这里调用：它会直接读 localStorage，浏览器禁止存储时会报错，那就不计这一次
+    window.goatcounter = { path, endpoint: site + '/count', no_onload: true };
     const s = document.createElement('script');
     s.src = new URL('goatcounter.js', here).href;
+    s.onload = () => { try { window.goatcounter.count(); } catch {} };
     document.head.append(s);
   }
   // 没被看过的路径返回 404 和 "0"。读失败、格式不对、还是 0（公开数字最多晚 4 小时）都不显示
