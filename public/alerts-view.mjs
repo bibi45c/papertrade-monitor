@@ -8,7 +8,7 @@ const PARAMS = Object.freeze({
   positionMultiplier: ['仓位乘数', 'Position multiplier'], baseRate: ['基础费率', 'Base rate'], referenceNotional: ['参考名义金额', 'Reference notional'], bustBuffer: ['爆仓缓冲', 'Bust buffer'],
 });
 const short = a => a.slice(0, 6) + '…' + a.slice(-4);
-const link = (path, label, title) => { const a = document.createElement('a'); a.href = EXPLORER + path; a.target = '_blank'; a.rel = 'noreferrer'; a.className = 'addr'; a.textContent = label; if (title) a.title = title; return a; };
+const link = (path, label, title) => { const a = document.createElement('a'); a.href = EXPLORER + path; a.target = '_blank'; a.rel = 'noreferrer'; a.textContent = label; if (title) a.title = title; return a; };
 const fmt = v => { const n = Number(v); return Number.isFinite(n) && String(v).trim() !== '' ? n.toLocaleString('en-US', { maximumFractionDigits: 6 }) : String(v); };
 
 function listingAlert(a, L) {
@@ -106,12 +106,12 @@ export function renderAlerts(body, alerts, { lang, emptyText }) {
   if (!alerts.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 2; td.textContent = emptyText; tr.append(td); body.replaceChildren(tr); return; }
   const names = { critical: L('严重', 'Critical'), high: L('高', 'High'), info: L('提示', 'Info') };
   body.replaceChildren(...alerts.map(a => {
-    const tr = document.createElement('tr'), cell = document.createElement('td'), title = document.createElement('div'), detail = document.createElement('div');
-    title.className = 'op-title'; title.textContent = a.title; detail.className = 'op-detail';
+    const tr = document.createElement('tr'), cell = document.createElement('td'), title = document.createElement('b'), detail = document.createElement('span');
+    cell.className = 'wrap'; title.textContent = a.title; detail.className = 'dim small';
     for (const p of a.parts) if (p) detail.append(typeof p === 'string' ? document.createTextNode(p) : p);
     cell.append(title, detail);
     const level = document.createElement('td'), badge = document.createElement('span');
-    badge.className = 'badge sev-' + a.level; badge.textContent = names[a.level] ?? a.level; level.append(badge);
+    badge.className = 'pill' + ({ critical: ' crit', high: ' warn' }[a.level] ?? ''); level.className = 'text'; badge.textContent = names[a.level] ?? a.level; level.append(badge);
     tr.append(cell, level); return tr;
   }));
 }

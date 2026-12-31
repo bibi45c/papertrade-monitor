@@ -2,6 +2,7 @@
 export const english = {
   "已于 2026-12-23 18:24:05（新加坡时间）冻结页面全部数据，看板不再更新维护。": "All data on this page was frozen at 2026-12-23 18:24:05 (Singapore time). This board is no longer updated or maintained.",
   "已冻结": "Frozen",
+  "← 全部看板": "← All boards",
   "隐藏项目前 3 天": "Hide the first 3 days",
   "数据读取失败，请刷新页面": "Data could not be loaded, please reload the page",
   "Papertrade 监控存档": "Papertrade monitor archive",
@@ -319,6 +320,8 @@ export const english = {
   "个人排名未接入": "Personal rank not connected",
   "（区块 ": " (block ",
   "）": ")",
+  "（id ": " (id ",
+  "）· ": ") · ",
   "（": "(",
   "；": "; ",
   "：": ": ",

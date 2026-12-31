@@ -1,8 +1,8 @@
 // Trader net exposure vs LP bankroll: 15-minute history (minute archive + on-chain backfill) plus the frozen snapshot as the last point.
 // Values missing in the source stay missing; lines break across gaps instead of interpolating.
+import { keepTogether } from './i18n.mjs';
 const COLS = { t: 0, lp: 1, tvl: 2, btcL: 3, btcS: 4, ethL: 5, ethS: 6, btcPx: 7, ethPx: 8, src: 9, samples: 10, upnl: 11 };
 const GAP_MS = 45 * 60000;
-const NS = 'http://www.w3.org/2000/svg';
 const fin = Number.isFinite;
 // Marked events (t in UTC, text in Singapore time like the rest of the page), verified from Exchange logs and the public /query/accounts/{addr}/trades endpoint.
 // 11-13: one account closed three month-old high-leverage shorts (blocks 51144536–51144540); LP paid the
@@ -70,27 +70,8 @@ export function largestMove(rows, windowMs = 12 * 3600000) {
   return { ...best, lpDelta: fin(best.to.lp) && fin(best.from.lp) ? best.to.lp - best.from.lp : null, lpMin };
 }
 
-function line(points, x, y, color, width = 1.6, dash) {
-  const segs = []; let cur = [];
-  points.forEach((p, i) => {
-    if (!fin(p.v)) { if (cur.length) segs.push(cur); cur = []; return; }
-    if (cur.length && p.t - points[i - 1].t > GAP_MS) { segs.push(cur); cur = []; }
-    cur.push(`${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`);
-  });
-  if (cur.length) segs.push(cur);
-  return segs.filter(s => s.length > 1).map(s => {
-    const el = document.createElementNS(NS, 'polyline');
-    el.setAttribute('points', s.join(' ')); el.setAttribute('fill', 'none'); el.setAttribute('stroke', color); el.setAttribute('stroke-width', width);
-    el.setAttribute('vector-effect', 'non-scaling-stroke'); el.setAttribute('stroke-linejoin', 'round'); if (dash) el.setAttribute('stroke-dasharray', dash);
-    return el;
-  });
-}
-function text(x, y, value, anchor = 'start', color) {
-  const el = document.createElementNS(NS, 'text'); el.setAttribute('x', x); el.setAttribute('y', y); el.setAttribute('text-anchor', anchor);
-  if (color) el.style.fill = color; el.textContent = value; return el;
-}
-function hline(x1, x2, y, color, dash) { const el = document.createElementNS(NS, 'line'); Object.entries({ x1, x2, y1: y, y2: y, stroke: color }).forEach(([k, v]) => el.setAttribute(k, v)); if (dash) el.setAttribute('stroke-dasharray', dash); return el; }
-function vline(x, y1, y2, color, dash) { const el = document.createElementNS(NS, 'line'); Object.entries({ x1: x, x2: x, y1, y2, stroke: color }).forEach(([k, v]) => el.setAttribute(k, v)); if (dash) el.setAttribute('stroke-dasharray', dash); return el; }
+// Points for plot(): seconds, with a null wherever the source has a hole longer than GAP_MS so the line breaks there.
+const toPlot = points => points.flatMap((p, i) => { const q = [p.t / 1000, fin(p.v) ? p.v : null]; return i && p.t - points[i - 1].t > GAP_MS ? [[(points[i - 1].t + 60000) / 1000, null], q] : [q]; });
 
 // The first three days on record hold open interest far above everything later ($6B at the peak against tens of
 // millions by November), which flattens the rest of the full-range chart.
@@ -101,7 +82,7 @@ export function rangeStart({ points, end, rangeDays, hideLaunch }) {
 }
 
 export function renderExposure({ series, snapshot, rangeDays, hideLaunch = false, lang, time, $ }) {
-  const zh = lang === 'zh', L = (a, b) => zh ? a : b;
+  const zh = lang === 'zh', L = (a, b) => zh ? a : keepTogether(b);
   const live = livePoint(snapshot), now = live?.[0] ?? series?.points?.at(-1)?.[0] ?? 0; // never the reader's clock
   const raw = [...(series?.points ?? [])];
   if (live && (!raw.length || live[0] > raw.at(-1)[0])) raw.push(live);
@@ -127,98 +108,50 @@ export function renderExposure({ series, snapshot, rangeDays, hideLaunch = false
   $('expEffLpNote').textContent = book ? L(`交易者浮盈亏 ${signedUsd(book.unrealizedPnl)}（赚 ${signedUsd(book.winners)} / 亏 ${signedUsd(book.losers)}，${book.accounts} 户）· 来自官方排行榜`, `Trader unrealized PnL ${signedUsd(book.unrealizedPnl)} (winners ${signedUsd(book.winners)} / losers ${signedUsd(book.losers)}, ${book.accounts} open accounts) · official leaderboard`) : L('排行榜数据拿不到', 'Leaderboard total unavailable');
   $('expTvlNote').textContent = firstTvl && fin(cur?.tvl) ? L(`区间内 ${signedUsd(cur.tvl - firstTvl.tvl)}`, `${signedUsd(cur.tvl - firstTvl.tvl)} over range`) : '—';
 
-  const svg = $('exposureChart'); svg.replaceChildren();
   $('exposureState').textContent = !series ? L('历史数据拿不到，只显示当前值', 'History series unavailable (current values only)')
-    : rows.length ? L(`${rows.length} 个点 · ${time(rows[0].t)} 起`, `${rows.length} points · from ${time(rows[0].t)}`) : L('区间内没有数据', 'No data in range');
-  if (rows.length < 2) { $('exposureMove').textContent = ''; return; }
-
-  const X0 = 64, X1 = 990, t0 = rows[0].t, t1 = rows.at(-1).t, x = t => X0 + (t - t0) / Math.max(1, t1 - t0) * (X1 - X0);
-  const panels = [{ top: 22, h: 104 }, { top: 158, h: 142 }, { top: 332, h: 104 }];
-  const scale = (vals, p, includeZero) => {
-    let lo = Math.min(...vals), hi = Math.max(...vals);
-    if (includeZero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
-    const pad = (hi - lo || Math.abs(hi) || 1) * 0.08; lo -= pad; hi += pad;
-    return { y: v => p.top + p.h - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * p.h, lo, hi };
-  };
-  const label = (p, value, color) => svg.append(text(X1 - 4, p.top - 6, value, 'end', color));
+    : rows.length ? L(`${rows.length} 个点 · ${time(rows[0].t)} 起`, `${rows.length.toLocaleString('en-US')} points · from ${time(rows[0].t)}`) : L('区间内没有数据', 'No data in range');
+  if (rows.length < 2) { $('exposureMove').textContent = ''; $('exposureKey').textContent = ''; document.querySelector('[data-chart=exposure]').replaceChildren(); return; }
+  const t0 = rows[0].t, t1 = rows.at(-1).t;
 
   // 1. BTC and ETH, % change from the start of the range: continuous 15m candle opens plus the live mid.
   const pctSeries = (coin, live) => {
     const pts = (series?.prices?.[coin] ?? []).filter(([t]) => t >= t0 && t <= t1).map(([t, v]) => ({ t, v }));
     if (fin(live) && cur.t > (pts.at(-1)?.t ?? 0)) pts.push({ t: cur.t, v: live });
     const base = pts.find(q => fin(q.v))?.v;
-    return { pts: base ? pts.map(q => ({ t: q.t, v: q.v / base - 1, px: q.v })) : [], base };
+    return base ? pts.map(q => ({ t: q.t, v: q.v / base - 1 })) : [];
   };
-  const btcP = pctSeries('BTC', cur?.btcPx), ethP = pctSeries('ETH', cur?.ethPx);
-  const s1 = scale([...btcP.pts, ...ethP.pts].map(q => q.v).filter(fin).concat(0), panels[0], true);
-  svg.append(hline(X0, X1, s1.y(0), '#2c3a31', '3 3'));
-  svg.append(...line(ethP.pts, x, s1.y, '#7fb2f0', 1.4), ...line(btcP.pts, x, s1.y, '#f0a35e', 1.6));
-  svg.append(text(X0 - 6, s1.y(0) + 4, '0%', 'end'));
-  // Axis extremes only when they sit clear of the zero label.
-  if (s1.y(0) - panels[0].top > 18) svg.append(text(X0 - 6, panels[0].top + 10, pct(s1.hi, 0), 'end'));
-  if (panels[0].top + panels[0].h - s1.y(0) > 18) svg.append(text(X0 - 6, panels[0].top + panels[0].h, pct(s1.lo, 0), 'end'));
-  const lastPct = q => q.pts.length ? pct(q.pts.at(-1).v, 1) : '—';
-  svg.append(text(X1 - 4, panels[0].top - 6, `ETH ${lastPct(ethP)}`, 'end', '#7fb2f0'), text(X1 - 84, panels[0].top - 6, `BTC ${lastPct(btcP)}`, 'end', '#f0a35e'),
-    text(X0, panels[0].top - 6, L('涨跌幅（相对起点）', 'Price change from range start')));
 
-  // 2. Scissors: total long vs total short notional (BTC + ETH); the shaded gap is the net exposure the LP carries.
-  //    Rolling median sized to the range; axis from the 1st–99th percentile, spikes beyond it clipped.
+  // 2. Total long vs total short notional (BTC + ETH); the shaded gap is the net exposure the LP carries.
+  //    Rolling median sized to the range; axis up to the 99th percentile, spikes beyond it clipped.
   const w = Math.max(0, Math.round(rows.length / 400));
   const sm = { long: smooth(rows, 'long', w), short: smooth(rows, 'short', w) };
-  const vals = [...sm.long, ...sm.short].filter(fin);
-  const lo = vals.length ? quantile(vals, 0.01) : 0, hi = vals.length ? quantile(vals, 0.99) : 0;
-  // Open interest is never negative: the axis starts at zero, with headroom only above.
-  const top2 = hi * 1.08 || 1, s2 = { lo: 0, hi: top2, y: v => panels[1].top + panels[1].h - Math.min(top2, Math.max(0, v)) / top2 * panels[1].h };
-  const clipped = vals.some(v => v < s2.lo || v > s2.hi);
-  // Fill between the two lines, split into runs where the same side leads; runs break across data gaps.
-  let run = [];
-  const flush = () => {
-    if (run.length > 1) {
-      const longer = run.filter(q => q.l >= q.s).length >= run.length / 2;
-      const poly = document.createElementNS(NS, 'polygon');
-      poly.setAttribute('points', [...run.map(q => `${x(q.t).toFixed(1)},${s2.y(q.l).toFixed(1)}`), ...[...run].reverse().map(q => `${x(q.t).toFixed(1)},${s2.y(q.s).toFixed(1)}`)].join(' '));
-      poly.setAttribute('fill', longer ? '#f0a35e33' : '#7fb2f033'); svg.append(poly);
-    }
-    run = [];
-  };
-  rows.forEach((r, i) => {
-    const q = { t: r.t, l: sm.long[i], s: sm.short[i] };
-    if (!fin(q.l) || !fin(q.s)) return flush();
-    const prev = run.at(-1);
-    if (prev && (q.t - prev.t > GAP_MS || (q.l >= q.s) !== (prev.l >= prev.s))) { const keep = prev; flush(); if (q.t - keep.t <= GAP_MS) run.push(keep); }
-    run.push(q);
-  });
-  flush();
-  svg.append(...line(rows.map((r, i) => ({ t: r.t, v: sm.long[i] })), x, s2.y, '#f0a35e', 1.5), ...line(rows.map((r, i) => ({ t: r.t, v: sm.short[i] })), x, s2.y, '#7fb2f0', 1.5));
-  svg.append(text(X0 - 6, panels[1].top + 10, usd(s2.hi), 'end'), text(X0 - 6, panels[1].top + panels[1].h, '$0', 'end'));
-  svg.append(text(X1 - 4, panels[1].top - 6, L('空头持仓', 'Short OI'), 'end', '#7fb2f0'), text(X1 - 70, panels[1].top - 6, L('多头持仓', 'Long OI'), 'end', '#f0a35e'),
-    text(X1 - 136, panels[1].top - 6, L('阴影是净敞口：橙色净多，蓝色净空', 'Shaded gap = net exposure (orange net long, blue net short)'), 'end'));
-  if (clipped) svg.append(text(X0, panels[1].top - 6, L('纵轴取 1%–99% 分位，尖峰截掉', '1st–99th percentile axis; spikes clipped')));
+  const vals = [...sm.long, ...sm.short].filter(fin), top = (vals.length ? quantile(vals, 0.99) : 0) * 1.08 || 1;
+  const clipped = vals.some(v => v > top), oi = key => toPlot(rows.map((r, i) => ({ t: r.t, v: fin(sm[key][i]) ? Math.min(top, sm[key][i]) : null })));
 
   // 3. LP bankroll with the current on-chain thresholds. The axis always covers the allocation threshold.
-  const lps = rows.map(r => r.lp).filter(fin);
-  const { cliff, cap } = lpThresholds(snapshot);
-  const s3 = scale(lps.length && fin(cap) ? [...lps, cap] : lps, panels[2]);
-  if (fin(cliff) && cliff > s3.lo && cliff < s3.hi) svg.append(hline(X0, X1, s3.y(cliff), '#f39c99', '4 4'), text(X0 + 4, s3.y(cliff) - 4, L(`${usd(cliff)} 平坦区阈值`, `${usd(cliff)} flat-zone threshold`), 'start', '#f39c99'));
-  if (lps.length && fin(cap)) svg.append(hline(X0, X1, s3.y(cap), '#f0d77a', '5 4'));
-  svg.append(...line(rows.map(r => ({ t: r.t, v: r.lp })), x, s3.y, '#b9f2b0', 1.8));
-  svg.append(text(X0 - 6, panels[2].top + 10, usd(s3.hi), 'end'), text(X0 - 6, panels[2].top + panels[2].h, usd(s3.lo), 'end'));
-  label(panels[2], L('LP 可用余额', 'LP bankroll'), '#b9f2b0');
-  if (lps.length && fin(cap)) svg.append(text(X0, panels[2].top - 6, L(`- - 超额分配阈值 ${usd(cap)}`, `- - Excess allocation threshold ${usd(cap)}`), 'start', '#f0d77a'));
+  const lps = rows.map(r => r.lp).filter(fin), { cliff, cap } = lpThresholds(snapshot);
+  const span = [...lps, ...(fin(cap) ? [cap] : [])], refs = [];
+  if (lps.length && fin(cap)) refs.push([cap, L(`超额分配阈值 ${usd(cap)}`, usd(cap)), '--warn']);
+  if (fin(cliff) && cliff > Math.min(...span) && cliff < Math.max(...span)) refs.push([cliff, L(`${usd(cliff)} 平坦区阈值`, `${usd(cliff)} flat-zone threshold`), '--crit']);
 
-  // Day ticks (Singapore time) along the bottom.
-  const span = t1 - t0, step = span > 20 * 86400000 ? 5 * 86400000 : span > 6 * 86400000 ? 86400000 : span > 2 * 86400000 ? 12 * 3600000 : 6 * 3600000;
-  const offset = 8 * 3600000;
-  for (let t = Math.ceil((t0 + offset) / step) * step - offset; t <= t1; t += step) {
-    const d = new Date(t + offset), tick = `${d.getUTCMonth() + 1}/${d.getUTCDate()}` + (step < 86400000 ? ` ${String(d.getUTCHours()).padStart(2, '0')}:00` : '');
-    svg.append(text(x(t), 462, tick, 'middle'));
-    svg.prepend(vline(x(t), 12, 444, '#1d2822'));
-  }
-
-  // Event markers.
-  for (const e of EVENTS.filter(e => e.t >= t0 && e.t <= t1)) {
-    svg.append(vline(x(e.t), 12, 444, '#f39c99', '2 3'), text(x(e.t) + 4, panels[2].top + panels[2].h - 4, e.short[zh ? 'zh' : 'en'], 'start', '#f39c99'));
-  }
+  $('exposureKey').replaceChildren(...[['--s1', L('BTC、多头持仓、LP 可用余额', 'BTC, long OI, LP bankroll')], ['--s2', L('ETH、空头持仓', 'ETH, short OI')]].map(([c, name]) => {
+    const key = document.createElement('span'); key.className = 'key'; key.style.setProperty('--k', `var(${c})`); key.append(document.createElement('i'), name); return key;
+  }));
+  // Hover readout: raw bucket values, not the smoothed line.
+  const near = t => rows.reduce((b, r) => Math.abs(r.t - t) < Math.abs(b.t - t) ? r : b, rows[0]);
+  const px = v => '$' + (fin(v) ? Math.round(v).toLocaleString('en-US') : '—');
+  plot('exposure', {
+    name: L('净持仓与 LP 历史', 'Exposure and LP history'), empty: L('区间内没有数据', 'No data in range'), from: t0 / 1000, to: t1 / 1000,
+    marks: EVENTS.filter(e => e.t >= t0 && e.t <= t1).map(e => [e.t / 1000, e.short[zh ? 'zh' : 'en']]),
+    tip: s => { const r = near(s * 1000); return [['--s1', 'BTC', px(r.btcPx)], ['--s2', 'ETH', px(r.ethPx)], ['--s1', L('多', 'Long'), usd(r.long)], ['--s2', L('空', 'Short'), usd(r.short)],
+      L('合计净敞口 ', 'Total net ') + signedUsd(r.total), `BTC ${signedUsd(r.btcNet)} · ETH ${signedUsd(r.ethNet)}`, 'LP ' + usd(r.lp) + ' · treasury ' + usd(r.tvl),
+      ...(fin(r.upnl) ? [L('交易者浮盈 ', 'Trader UPnL ') + signedUsd(r.upnl) + L(' · 扣除后 LP ', ' · LP net ') + (fin(r.lp) ? usd(r.lp - r.upnl) : '—')] : [])]; },
+    panels: [
+      { name: L('涨跌幅（相对起点）', 'Price change from range start'), h: 120, end: 1, fmt: v => pct(v, 1), series: [{ name: 'BTC', color: '--s1', pts: toPlot(pctSeries('BTC', cur?.btcPx)) }, { name: 'ETH', color: '--s2', pts: toPlot(pctSeries('ETH', cur?.ethPx)) }] },
+      { name: L('多空持仓，阴影是净敞口：灰青净多，靛蓝净空', 'Long and short OI; shading = net (teal long, indigo short)') + (clipped ? L('。纵轴取到 99% 分位，尖峰截掉', '; spikes above 99th percentile clipped') : ''), h: 150, gap: 1, fmt: usd, series: [{ name: 'long', color: '--s1', pts: oi('long') }, { name: 'short', color: '--s2', pts: oi('short') }] },
+      { name: L('LP 可用余额', 'LP bankroll' + (lps.length && fin(cap) ? '; dashed line = excess allocation threshold' : '')), h: 120, end: 1, zero: false, fmt: usd, refs, series: [{ name: 'LP', color: '--s1', pts: toPlot(rows.map(r => ({ t: r.t, v: r.lp }))) }] },
+    ],
+  });
 
   const m = largestMove(rows);
   const events = EVENTS.filter(e => e.t >= t0 && e.t <= t1).map(e => L('标记：', 'Marked: ') + e[zh ? 'zh' : 'en'] + L(`，区块 ${e.block}。`, `, block ${e.block}.`)).join(' ');
@@ -226,18 +159,4 @@ export function renderExposure({ series, snapshot, rangeDays, hideLaunch = false
     `区间内 12 小时最大单边：${time(m.from.t)} → ${time(m.to.t)}，BTC ${pct(m.move)}（${Math.round(m.from.btcPx).toLocaleString('en-US')} → ${Math.round(m.to.btcPx).toLocaleString('en-US')}）。起点 BTC 净持仓 ${signedUsd(m.from.btcNet)}、合计 ${signedUsd(m.from.total)}，同期 LP ${signedUsd(m.lpDelta)}，最低 ${usd(m.lpMin)}。`,
     `Largest one-way move in range (within 12h): ${time(m.from.t)} → ${time(m.to.t)}, BTC ${pct(m.move)} (${Math.round(m.from.btcPx).toLocaleString('en-US')} → ${Math.round(m.to.btcPx).toLocaleString('en-US')}). Trader BTC net at start ${signedUsd(m.from.btcNet)}, total ${signedUsd(m.from.total)}; LP ${signedUsd(m.lpDelta)} over the window, low ${usd(m.lpMin)}.`) : '') + (events ? ' ' + events : '');
 
-  // Hover readout (raw bucket values, not the smoothed line).
-  const tip = $('exposureTip'), cursor = vline(0, 12, 444, '#88958f', '2 3');
-  cursor.setAttribute('visibility', 'hidden'); svg.append(cursor);
-  svg.onmousemove = e => {
-    const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * 1000;
-    const t = t0 + (vx - X0) / (X1 - X0) * (t1 - t0); let best = rows[0];
-    for (const r of rows) if (Math.abs(r.t - t) < Math.abs(best.t - t)) best = r;
-    cursor.setAttribute('x1', x(best.t)); cursor.setAttribute('x2', x(best.t)); cursor.setAttribute('visibility', 'visible');
-    tip.hidden = false; tip.textContent = '';
-    for (const row of [time(best.t), `BTC $${fin(best.btcPx) ? Math.round(best.btcPx).toLocaleString('en-US') : '—'}`,
-      `ETH $${fin(best.ethPx) ? Math.round(best.ethPx).toLocaleString('en-US') : '—'}`, L('多 ', 'Long ') + usd(best.long) + L(' / 空 ', ' / short ') + usd(best.short), L('合计净敞口 ', 'Total net ') + signedUsd(best.total), `BTC ${signedUsd(best.btcNet)} · ETH ${signedUsd(best.ethNet)}`, 'LP ' + usd(best.lp) + ' · treasury ' + usd(best.tvl), ...(fin(best.upnl) ? [L('交易者浮盈 ', 'Trader UPnL ') + signedUsd(best.upnl) + L(' · 扣除后 LP ', ' · LP net ') + (fin(best.lp) ? usd(best.lp - best.upnl) : '—')] : [])]) { const d = document.createElement('div'); d.textContent = row; tip.append(d); }
-    const left = (x(best.t) / 1000) * box.width; tip.style.left = Math.min(box.width - tip.offsetWidth - 8, Math.max(8, left + 12)) + 'px';
-  };
-  svg.onmouseleave = () => { tip.hidden = true; cursor.setAttribute('visibility', 'hidden'); };
 }

@@ -19,9 +19,12 @@ export function translateMessage(value, locale = language) {
   if (typeof value !== 'string' || locale === 'zh') return value;
   return value.replace(pattern, key => english[key]);
 }
+// For display only: a separator never starts a line, and a number keeps its U.
+export const keepTogether = text => text.replace(/ ([·/]) /g, '\u00a0$1 ').replace(/(\d[KMB]?) U(?![\w])/g, '$1\u00a0U');
+export const displayText = value => { const text = translateMessage(value); return language === 'zh' || typeof text !== 'string' ? text : keepTogether(text); };
 export function initializeLanguage() {
   document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
-  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = translateMessage(node.dataset.i18n);
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = displayText(node.dataset.i18n);
   for (const node of document.querySelectorAll('[data-i18n-aria-label]')) node.setAttribute('aria-label', translateMessage(node.dataset.i18nAriaLabel));
   const description = document.querySelector('meta[name="description"]');
   description.content = translateMessage(description.dataset.i18nContent);

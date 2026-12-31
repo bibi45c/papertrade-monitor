@@ -18,7 +18,7 @@ const numeric = v => scalar(v) ? Number(v) : NaN;
 
 function explorerLink(path, label, title) {
   const a = document.createElement('a');
-  a.href = EXPLORER + path; a.target = '_blank'; a.rel = 'noreferrer'; a.className = 'addr'; a.title = title;
+  a.href = EXPLORER + path; a.target = '_blank'; a.rel = 'noreferrer'; a.title = title;
   a.textContent = label;
   return a;
 }
@@ -147,21 +147,21 @@ export function renderGovernanceTable({ ops, now, time, cap, lang, number, avail
     if (!visible) hidden++;
     const tr = document.createElement('tr'); tr.className = 'gov-row' + (visible ? '' : ' gov-more');
     const batch = o.kind === 'batchScheduled', d = batch ? describeBatch(o, lang) : describe(o, lang);
-    const op = document.createElement('td'), title = document.createElement('div'), detail = document.createElement('div');
-    title.className = 'op-title' + (d.warn ? ' warn' : ''); title.textContent = d.title;
-    detail.className = 'op-detail';
+    const op = document.createElement('td'), title = document.createElement('b'), detail = document.createElement('span');
+    op.className = 'wrap'; if (d.warn) title.className = 'g-warn'; title.textContent = d.title;
+    detail.className = 'dim small';
     for (const p of d.parts) detail.append(typeof p === 'string' ? document.createTextNode(p) : addressLink(p.addr, lang));
     op.append(title, detail);
     const target = document.createElement('td');
     target.append(typeof d.target === 'string' ? document.createTextNode(d.target) : addressLink(d.target ? d.target.addr : o.target, lang));
     const when = document.createElement('td'); when.textContent = time(o.readyAt);
     const status = document.createElement('td'), badge = document.createElement('span'), s = state(o);
-    badge.className = 'badge ' + ['wait', 'ready', 'done'][s];
+    badge.className = 'pill' + [' good', ' warn', ''][s];
     badge.textContent = s === 2 ? (done[operationOutcome(o)] ?? L('已生效', 'In effect')) : s === 1 ? L('可执行 · 等多签', 'Executable · awaiting multisig') : L(`排程中 · ${number((o.readyAt - now) / 86400000, 1)} 天后`, `Scheduled · in ${number((o.readyAt - now) / 86400000, 1)} days`);
-    status.append(badge);
-    if (o.resolvedBlock != null) { const blk = document.createElement('div'); blk.className = 'op-detail'; blk.textContent = L('区块 ', 'Block ') + o.resolvedBlock; status.append(blk); }
+    status.className = 'text'; status.append(badge);
+    if (o.resolvedBlock != null) { const blk = document.createElement('div'); blk.className = 'dim small'; blk.textContent = L('区块 ', 'Block ') + o.resolvedBlock; status.append(blk); }
     if (batch && typeof o.scheduledTx === 'string' && /^0x[\da-f]{64}$/i.test(o.scheduledTx)) {
-      const tx = document.createElement('div'); tx.className = 'op-detail';
+      const tx = document.createElement('div'); tx.className = 'dim small';
       tx.append(explorerLink('tx/' + o.scheduledTx, L('排程交易', 'Scheduling transaction'), o.scheduledTx));
       status.append(tx);
     }

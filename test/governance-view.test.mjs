@@ -123,7 +123,7 @@ test('the table and pending counter class batches, cap changes and missing ready
   for (const [cap, expected] of [[9999999, ['wait', 'ready', 'done']], [10000000, ['ready', 'done', 'done']]]) {
     const rows = render(records, 'en', cap);
     const badges = rows.map(row => row.children[3].children[0]);
-    assert.deepEqual(badges.map(badge => badge.className), expected.map(key => 'badge ' + key));
+    assert.deepEqual(badges.map(badge => badge.className), expected.map(key => ({ wait: 'pill good', ready: 'pill warn', done: 'pill' })[key]));
     assert.equal(records.filter(o => isPending(o, cap)).length, expected.filter(key => key !== 'done').length);
     assert.equal(badges.at(-1).textContent, 'Executed');
   }

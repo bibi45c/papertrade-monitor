@@ -15,7 +15,7 @@ test('the banner states the frozen snapshot time in Singapore time', () => {
   const at = new Date(FROZEN_AT + 8 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
   assert.equal(frozen('page.json').frozenAt, FROZEN_AT);
   assert.equal(frozen('page.json').snapshot.collectedAt, FROZEN_AT);
-  assert.match(text('public/index.html'), new RegExp(`<main>\\s*<div class="freeze-banner"[^>]*data-i18n="已于 ${at}（新加坡时间）冻结页面全部数据，看板不再更新维护。">[^<]*${at}`));
+  assert.match(text('public/index.html'), new RegExp(`<main>\\s*(?:<(nav|header)[^]*?</\\1>\\s*)*<div class="notice" role="note"><b data-i18n="已于 ${at}（新加坡时间）冻结页面全部数据，看板不再更新维护。">[^<]*${at}`));
 });
 
 test('frozen files are complete and hold nothing newer than the freeze', () => {
@@ -23,14 +23,14 @@ test('frozen files are complete and hold nothing newer than the freeze', () => {
 });
 
 test('the page says collection stopped, starts with the launch days hidden and never polls', () => {
-  const html = text('public/index.html'), app = text('public/app.mjs'), css = text('public/style.css');
+  const html = text('public/index.html'), app = text('public/app.mjs');
   assert.match(html, /<button id="hideLaunch"[^>]*aria-pressed="true"/);
   assert.match(app, /hideLaunch: toggle\.getAttribute\('aria-pressed'\) === 'true'/);
   assert.match(html, /id="executionState"[^>]*data-i18n="已停止采集"/);
   assert.match(html, /<summary data-i18n="数据来源与状态 · 全部暂停采集">/);
   assert.match(app, /el\('span', '已暂停采集' \+/);
   assert.match(app, /makePlan\(.*, snapshot\.collectedAt\)/); // with the reader's clock the hedge row would read as unavailable
-  assert.match(css, /\.gov-scroll:not\(\.expanded\) \.gov-more[^}]*\{display:none\}/);
+  assert.match(html, /#govScroll:not\(\.expanded\) :is\(\.gov-more[^}]*\{display:none\}/);
   for (const name of ['app', 'exposure', 'governance-view', 'alerts-view', 'supply-chart']) assert.doesNotMatch(text(`public/${name}.mjs`), /setInterval|Date\.now|fetch\(['"`]\/api/, name);
 });
 

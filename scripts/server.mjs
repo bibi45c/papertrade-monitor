@@ -17,8 +17,8 @@ const db = { prepare(sql) { let values = []; return {
   async all() { return { results: database.prepare(sql).all(...values) }; },
 }; } };
 const port = Number(process.env.PORT ?? 8787);
-const types = { html: 'text/html;charset=utf-8', css: 'text/css;charset=utf-8', mjs: 'text/javascript;charset=utf-8', svg: 'image/svg+xml', json: 'application/json' };
-const allowed = new Set(['index.html', 'style.css', 'app.mjs', 'model.mjs', 'i18n.mjs', 'translations.mjs', 'favicon.svg', 'exposure.mjs', 'governance-view.mjs', 'alerts-view.mjs', 'supply-chart.mjs', ...await readdir(root + 'public/frozen').then(names => names.map(name => 'frozen/' + name))]);
+const types = { html: 'text/html;charset=utf-8', mjs: 'text/javascript;charset=utf-8', svg: 'image/svg+xml', json: 'application/json', woff2: 'font/woff2' };
+const allowed = new Set(['index.html', 'app.mjs', 'model.mjs', 'i18n.mjs', 'translations.mjs', 'favicon.svg', 'exposure.mjs', 'governance-view.mjs', 'alerts-view.mjs', 'supply-chart.mjs', ...(await Promise.all(['frozen', 'fonts'].map(dir => readdir(root + 'public/' + dir).then(names => names.map(name => dir + '/' + name))))).flat()]);
 http.createServer(async (req, res) => {
   const origin = `http://127.0.0.1:${port}`;
   try {

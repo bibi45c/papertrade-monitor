@@ -4,83 +4,458 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Public Papertrade and Hyperliquid market data, payout queues, PAPER dividends and hedge cost estimates." data-i18n-content="Papertrade 与 Hyperliquid 公开行情、兑付队列、PAPER 分红和对冲成本监控。">
   <title data-i18n="Papertrade × Hyperliquid · 监控台">Papertrade × Hyperliquid · Monitor</title>
-  <link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.svg">
+  <style>
+/* board-style start blog：共用样式，不要手改，用 board.py sync 更新 */
+/* blog 版：juiceless.cn 公开看板用。类名和变量名与 board.css 相同，所以同一段 HTML 两套都能用。
+   底色、玻璃、圆角取自 blog 线上样式（2026-12-30）；blog 换了颜色，改这里再同步。blog 只有深色，这里也只有深色。
+   英文和数字用 IBM Plex（裁过，改名 Board），中文用访客电脑里的黑体，都是用户 2026-12-31 选的 */
+@font-face{font-family:"Board Sans";src:url(fonts/board-sans-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Board Sans";src:url(fonts/board-sans-700.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Board Mono";src:url(fonts/board-mono-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Board Mono";src:url(fonts/board-mono-700.woff2) format("woff2");font-weight:700;font-display:swap}
+/* 英文页（html lang="en"）：等宽只留给数字，单词用无衬线，不然整格的句子又宽又散；中文页的汉字本来就不等宽，不用管 */
+@font-face{font-family:"Board Num";src:url(fonts/board-mono-500.woff2) format("woff2");font-weight:500;font-display:swap;unicode-range:U+24-25,U+2B,U+30-39,U+D7,U+2212}
+@font-face{font-family:"Board Num";src:url(fonts/board-mono-700.woff2) format("woff2");font-weight:700;font-display:swap;unicode-range:U+24-25,U+2B,U+30-39,U+D7,U+2212}
+html:lang(en){--mono:"Board Num",var(--font)}
+:lang(en) :is(p,td,.sub,.notice,.foot){text-wrap-style:pretty}:lang(en) :is(h1,h2,th,.lab){text-wrap-style:balance}:lang(en) .val.words{font-size:19px;line-height:34px}.nb{white-space:nowrap}
+/* 英文标签有的一行有的两行：同一排的数字和小字各自对齐 */
+:lang(en) .tiles:not(:has(figure)){row-gap:0;margin-bottom:-16px}:lang(en) .tiles:not(:has(figure))>.tile{display:grid;grid-row:span 3;grid-template-rows:subgrid;padding-bottom:16px}
+
+/* 1. 变量：只在这里改。--page 和 --surface 是渐变、玻璃叠出来最亮处的实色，给对比度检查和不能透明的地方用 */
+:root{color-scheme:dark;
+--page:#142829;--surface:#1f2e30;--shade:#29383a;--track:#e2f1f31a;--line:#e2f1f317;--line-s:#e2f1f333;--grid:#e2f1f317;--ink:#c7d0d1;--ink-s:#e7edee;--ink2:#9eacae;
+--accent:#90cacb;--good:#5fd39a;--warn:#e8bd62;--crit:#f07f7c;
+--good-ink:#5fd39a;--warn-ink:#e8bd62;--crit-ink:#f58f8c;
+--good-bg:#1b3a30;--warn-bg:#393323;--crit-bg:#3b2a2c;
+--s1:#90cacb;--s2:#7f86e6;--s3:#dd9560;--s4:#cf6fa6;--s5:#5f9ede;--s6:#b0a14f;
+--glass:linear-gradient(160deg,#e2f1f312,#e2f1f306 60%),#080f1161;--edge:#e2f1f31c;--hi:inset 0 1px 0 #ffffff12;--blur:blur(18px) saturate(140%);--halo:#131d1f;
+--back:radial-gradient(circle at 18% 12%,#54aeb01f,#0000 34rem),radial-gradient(circle at 88% 32%,#6366f117,#0000 30rem),linear-gradient(135deg,#0b1517 0,#101719 48%,#111426 100%) #0c1213;
+--font:"Board Sans","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;--mono:"Board Mono",ui-monospace,Consolas,"PingFang SC","Noto Sans SC","Microsoft YaHei",monospace;
+--fw:500;--fw-n:500;--fw-b:700;--fs-xs:13px;--fs-s:14px;--fs-m:15px;--fs:16px;--fs-h2:20px;--fs-h1:36px;--fs-val:24px;--fs-big:50px;
+--r-s:8px;--r:14px;--r-l:22px;--pad:24px;--gap:20px;--row:10px}
+
+/* 2. 页面和文字 */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--back);background-attachment:fixed;color:var(--ink);font:var(--fw) var(--fs)/1.6 var(--font);-webkit-font-smoothing:antialiased}
+main{width:min(1184px,100% - 96px);margin:0 auto;padding:28px 0 48px}
+p{margin:0}h1{font-size:var(--fs-h1);line-height:1.3;font-weight:var(--fw-b);color:var(--ink-s);margin:0}h2{font-size:var(--fs-h2);line-height:1.4;font-weight:var(--fw-b);color:var(--ink-s);margin:0}h3{font-size:var(--fs);font-weight:var(--fw-b);color:var(--ink-s);margin:0 0 8px}
+a{color:inherit;text-decoration-color:var(--line-s);text-underline-offset:3px}a:hover{color:var(--ink-s)}[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dim{color:var(--ink2)}.small{font-size:var(--fs-s)}.num,table,.big,.val,.kv{font-variant-numeric:tabular-nums}.num{font-family:var(--mono)}.hex{font-family:"Board Mono",ui-monospace,Consolas,monospace}
+.g-good{color:var(--good-ink)}.g-warn{color:var(--warn-ink)}.g-crit{color:var(--crit-ink)}
+
+/* 3. 顶栏和页头 */
+.nav{display:flex;justify-content:space-between;gap:12px;margin-bottom:44px}.nav :is(a,button){font:inherit;padding:8px 18px;border-radius:999px;line-height:20px;color:var(--ink2);text-decoration:none}.nav button{cursor:pointer}.nav :is(a,button):hover{color:var(--ink-s)}.nav>div{display:flex;gap:8px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 40px;margin-bottom:28px}header .dim{margin-top:8px;max-width:64ch;line-height:1.75}
+.meta{display:grid;justify-items:end;gap:6px;white-space:nowrap}.state,.stamp{font:var(--fw) var(--fs-s)/20px var(--mono);color:var(--ink2)}
+.state::before{content:"";display:inline-block;width:6px;height:6px;margin-right:8px;border-radius:50%;vertical-align:middle;background:var(--line-s)}.state.on{color:var(--accent)}.state.on::before{background:var(--accent)}
+
+/* 4. 容器：页面上放 card（玻璃），card 里用细线分，确实要分块才用 box，不再往里套 */
+.card,.nav :is(a,button),.notice{background:var(--glass);border:1px solid var(--edge);box-shadow:var(--hi);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.card{border-radius:var(--r-l);padding:var(--pad);margin-bottom:var(--gap)}
+.cards,.two{display:grid;gap:var(--gap);margin-bottom:var(--gap)}.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}.two.even{grid-template-columns:repeat(2,minmax(0,1fr))}:is(.cards,.two)>.card{margin:0}
+.box{border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;min-width:0}.box+.box{margin-top:10px}
+.head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-bottom:16px}.head>.side{margin-left:auto}.head>.side:not(.val){font-size:var(--fs-s);color:var(--ink2)}
+.dense{--pad:18px;--gap:14px;--r-l:18px;--fs-h2:16px;--fs-big:32px;--row:8px}
+
+/* 5. 数字：一张卡一个 big；一排小数字用 tiles，中间不画框 */
+.lab,.sub{font-size:var(--fs-s);line-height:20px;color:var(--ink2)}.sub{margin-top:4px}
+.big,.val{font-family:var(--mono);font-weight:var(--fw-n);color:var(--ink-s)}.big{font-size:var(--fs-big);line-height:1.12;letter-spacing:-.03em;margin:6px 0}.val{font-size:var(--fs-val);line-height:1.4;margin-top:4px}
+.big:is(.g-good,.g-warn,.g-crit),.val:is(.g-good,.g-warn,.g-crit){color:var(--c)}.g-good{--c:var(--good-ink)}.g-warn{--c:var(--warn-ink)}.g-crit{--c:var(--crit-ink)}
+.tiles{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:16px}.tile{min-width:0}*+.tiles{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}.head+.tiles{margin-top:0;padding-top:0;border-top:0}
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 72px;align-items:center}.hero>.tiles{grid-column:1/-1}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:calc(var(--row) - 3px) 0;border-top:1px solid var(--line);font-size:var(--fs-m)}.head+.kv,.ringrow .kv:first-child{border-top:0}.kv>span:first-child{color:var(--ink2);white-space:nowrap}.kv>span:last-child{font-family:var(--mono);color:var(--c,var(--ink-s));text-align:right}
+
+/* 6. 状态标签和提醒条 */
+.pills{display:inline-flex;flex-wrap:wrap;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:1px 10px;border-radius:999px;font-size:var(--fs-s);white-space:nowrap;background:var(--shade);color:var(--ink)}
+.pill.good{background:var(--good-bg);color:var(--good-ink)}.pill.warn{background:var(--warn-bg);color:var(--warn-ink)}.pill.crit{background:var(--crit-bg);color:var(--crit-ink)}.pill.solid{background:var(--accent);color:var(--halo);font-weight:var(--fw-b)}
+.notice{border-radius:var(--r);padding:12px var(--pad);margin:0 0 var(--gap);color:var(--ink)}.notice b{margin-right:10px;font-weight:var(--fw-b);color:var(--warn-ink)}.notice.crit{border-color:var(--crit)}.notice.crit b{color:var(--crit-ink)}.notice:empty{display:none}
+details.notice{margin:0 0 var(--gap)}details.notice>summary{color:var(--ink);font-size:var(--fs)}details.notice>summary .pill{margin-left:10px}details.notice>:nth-child(2){margin-top:12px}
+.no{display:inline-grid;place-content:center;min-width:22px;height:22px;padding:0 5px;margin-right:8px;border-radius:99px;background:var(--shade);color:var(--ink);font:var(--fw) var(--fs-xs)/1 var(--mono)}
+.steps{list-style:none;margin:0;padding:0}.steps>li{display:grid;grid-template-columns:auto 176px minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;padding:var(--row) 0;border-top:1px solid var(--line)}.steps>li:first-child{border-top:0;padding-top:0}.steps>li:last-child{padding-bottom:0}
+.steps time{font:var(--fw) var(--fs-s)/20px var(--mono);color:var(--ink2)}.steps b{font-weight:var(--fw-b);color:var(--ink-s)}.steps p{font-size:var(--fs-s);color:var(--ink2)}.steps .done b{color:var(--ink2);font-weight:var(--fw)}.steps .now .no{background:var(--accent);color:var(--halo)}.steps .now time{color:var(--accent)}
+
+/* 7. 表格和记录：数字右对齐，第一列左对齐 */
+table{border-collapse:collapse;width:100%}
+th,td{text-align:right;padding:var(--row) 0 var(--row) 16px;border-top:1px solid var(--line);white-space:nowrap}td{font:var(--fw) var(--fs-m)/1.5 var(--mono)}
+th{font-weight:var(--fw);font-size:var(--fs-s);color:var(--ink2);border-top:0;padding-top:0}
+th:first-child,td:first-child{text-align:left;padding-left:0}td:first-child{color:var(--ink-s)}td.text{font-family:var(--font)}tr:hover>td{background:var(--line)}tr.sum>td{color:var(--ink-s);font-weight:var(--fw-b)}
+td.wrap{font-family:var(--font);text-align:left;white-space:normal}td.wrap>:is(b,span:not(.no)){display:block}td.wrap>b{font-weight:var(--fw-b);color:var(--ink-s)}th.wrap{text-align:left}tr.hit>td{background:var(--shade);color:var(--ink-s)}tr.hit>td:first-child{box-shadow:-12px 0 var(--shade)}tr.hit>td:last-child{box-shadow:12px 0 var(--shade)}.scroll:has(tr.hit){margin:0 -12px;padding:0 12px}.hit .no{background:var(--line-s)}
+.scroll{overflow-x:auto}
+/* tall：写在 table 上，表格太长时在卡片里上下滚。要分 thead 和 tbody，--n 是列数（要自己定列宽就写 --cols），--h 是滚动区的高。
+   只有 tbody 在滚，表头在外面；滚动条放在卡片的留白里，不占表格的宽；底边变淡说明下面还有，滚到底就没有了。
+   横线两头淡出、高亮带圆角并伸出去一点，右边才不会和滚动条之间切出一道硬边 */
+.tall,.tall :is(thead,tbody,tr){display:grid;grid-column:1/-1;grid-template-columns:subgrid}.tall{grid-template-columns:var(--cols,minmax(0,1fr) repeat(calc(var(--n) - 1),auto))}.tall :is(th,td):not(:first-child){padding-left:32px}.tall td{align-content:center;border:0}
+.tall tr{position:relative}.tall tr::before{content:"";position:absolute;inset:0 -8px;z-index:-1;border-radius:10px}.tall tbody tr:hover::before{background:var(--line)}.tall tr.hit::before{background:var(--shade)}.tall tr>td{background:none!important;box-shadow:none!important}
+.tall tr+tr::after,.tall thead::after{content:"";position:absolute;inset:0 -8px auto;height:1px;background:linear-gradient(90deg,#0000,var(--line) 32px,var(--line) calc(100% - 64px),#0000)}.tall thead{position:relative}.tall thead::after{inset:auto -8px 0;background:linear-gradient(90deg,#0000,var(--line-s) 32px,var(--line-s) calc(100% - 64px),#0000)}
+.tall tbody{max-height:var(--h,360px);overflow:hidden auto;scrollbar-gutter:stable;margin:0 calc(6px - var(--pad)) 0 -12px;padding:0 calc(var(--pad) - 16px) 0 12px;-webkit-mask:var(--fade);mask:var(--fade);--fade:linear-gradient(#000 calc(100% - var(--more)),#0000),linear-gradient(#000 0 0) 100% 0/10px 100% no-repeat;animation:more linear;animation-timeline:scroll(self)}
+@property --more{syntax:"<length>";inherits:false;initial-value:0px}@keyframes more{0%,90%{--more:56px}to{--more:0px}}
+:is(.scroll,.tall tbody)::-webkit-scrollbar{width:10px;height:10px}:is(.scroll,.tall tbody)::-webkit-scrollbar-track{background:none}:is(.scroll,.tall tbody)::-webkit-scrollbar-button{display:none}
+.tall tbody{isolation:isolate}:is(.scroll,.tall tbody)::-webkit-scrollbar-thumb{border:3px solid #0000;border-radius:99px;background:var(--thumb,var(--line-s)) padding-box}:is(.scroll,.tall tbody)::-webkit-scrollbar-thumb:hover{background-color:var(--ink2)}:is(.scroll,.tall tbody)::-webkit-scrollbar-thumb:active{background-color:var(--accent)}
+@supports not selector(::-webkit-scrollbar){.scroll,.tall tbody{scrollbar-width:thin;scrollbar-color:var(--line-s) #0000}}
+.feed>div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 16px;align-items:baseline;padding:var(--row) 0;border-top:1px solid var(--line);font-size:var(--fs-m)}.feed>div:first-child{border-top:0;padding-top:0}.feed time{font:var(--fw) var(--fs-s)/20px var(--mono);color:var(--ink2)}
+
+/* 8. 按钮、分段切换、输入框 */
+.btn{font:inherit;font-size:var(--fs-m);padding:5px 16px;border:1px solid var(--line-s);border-radius:999px;background:none;color:var(--ink);cursor:pointer}.btn:hover{border-color:var(--ink2);color:var(--ink-s)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--halo);font-weight:var(--fw-b)}.btn.danger{border-color:var(--crit);color:var(--crit-ink)}.btn:disabled,.field:disabled{opacity:.5;cursor:default}
+.seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--edge);border-radius:999px}.seg>*{font:var(--fw) var(--fs-s)/1.6 var(--font);padding:2px 11px;border:0;border-radius:999px;background:none;color:var(--ink2);text-decoration:none;cursor:pointer}.seg>:hover{color:var(--ink-s)}
+.seg>:is(.on,[aria-pressed=true],[aria-current]){background:var(--shade);color:var(--ink-s)}
+a.btn{text-decoration:none}.addr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:var(--fs-m)}.addr .num{overflow-wrap:anywhere}
+.pick{display:flex;flex-wrap:wrap;gap:8px}.pick label{display:inline-flex;align-items:center;gap:8px;padding:3px 13px;border:1px solid var(--line-s);border-radius:999px;font-size:var(--fs-s);color:var(--ink2);cursor:pointer}.pick label:hover,.pick label:has(:checked){color:var(--ink-s)}.pick label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.pick input{appearance:none;width:11px;height:11px;margin:0;border:1px solid var(--k,var(--s1));border-radius:3px;outline:0;cursor:pointer}.pick input:checked{background:var(--k,var(--s1))}
+.field{font:var(--fw) var(--fs-m)/1.5 var(--mono);padding:4px 10px;border:1px solid var(--line-s);border-radius:var(--r-s);background:var(--halo);color:var(--ink-s)}
+
+/* 9. 进度条：i 是填充，s 是淡色的底层（总数、区间），u 是界线，data-l 是界线下面的字（加 up 写在上面），em 是现在的位置。split 是两部分占比，time 是时间进度，界线的字放上面 */
+.bar{position:relative;height:6px;border-radius:99px;background:var(--track);margin:10px 0 2px}
+.bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--accent)}
+.bar>u{position:absolute;top:-4px;bottom:-4px;width:1px;background:var(--ink2);text-decoration:none}.bar>u::after{content:attr(data-l);position:absolute;top:18px;left:0;transform:translateX(-50%);font:var(--fw) var(--fs-xs)/16px var(--mono);color:var(--ink2);white-space:nowrap}
+.bar>em{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:var(--ink-s);border:3px solid var(--halo);transform:translate(-50%,-50%)}
+.bar>s{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--accent);opacity:.35}.bar>u.up::after{top:-22px}
+.bar.split{background:var(--s2)}.bar.split>i{border-radius:99px 0 0 99px}.bar.time{margin:42px 0 10px}.bar.time>u::after{top:-20px}
+.stack{display:flex;gap:2px;height:10px;margin:10px 0}.stack i{background:var(--k);border-radius:2px;min-width:2px}.stack i:first-child{border-radius:99px 2px 2px 99px}.stack i:last-child{border-radius:2px 99px 99px 2px}
+.track{display:flex;gap:3px;height:28px;margin:4px 0 8px}.track i{flex:1;border-radius:3px;background:var(--s1);opacity:.6}.track i:hover{opacity:1}.track i:is(.warn,.crit){opacity:1;background:var(--warn)}.track i.crit{background:var(--crit)}
+.track i.none{opacity:1;background:none;box-shadow:inset 0 0 0 1px var(--line-s)}.key i.sq{width:9px;height:9px}.key i.none{background:none;box-shadow:inset 0 0 0 1px var(--ink2)}
+.barwrap{padding-bottom:30px}.ends{display:flex;justify-content:space-between;gap:12px;font:var(--fw) var(--fs-s)/20px var(--mono);color:var(--ink2)}
+
+/* 10. 图表：画图代码在 blog-charts.js。线宽 1.6，单条线下面铺一层淡色，网格 --grid；柱子和第二条线用 --s2；悬停提示用 tip */
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:20px 32px}
+figure{margin:0;min-width:0;position:relative}figure svg{display:block;width:100%;height:auto;overflow:visible}figure svg text{font:var(--fw) var(--fs-xs) var(--mono);fill:var(--ink2);paint-order:stroke;stroke:var(--halo);stroke-width:3px;stroke-linejoin:round}figure svg text:is(.mark,.end){fill:var(--ink-s)}
+figcaption{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;font-size:var(--fs-m);margin-bottom:8px}figcaption .key+.key{margin:0}figcaption .seg{margin-left:auto}
+.key{display:inline-flex;align-items:center;gap:7px;color:var(--ink2);font-size:var(--fs-s)}.key+.key{margin-left:14px}.key i{width:10px;height:3px;border-radius:2px;background:var(--k,var(--s1))}
+.tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--line-s);border-radius:var(--r-s);padding:7px 11px;font:var(--fw) var(--fs-s)/22px var(--mono);color:var(--ink-s);white-space:nowrap;z-index:9;display:none}.tip div{display:flex;justify-content:space-between;gap:18px}.tip b{font-weight:var(--fw)}.tip i{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:2px}
+.cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-rows:100%;gap:12px;height:256px}.cols>div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font:var(--fw) var(--fs-xs)/18px var(--mono);color:var(--ink2)}.cols b{font-size:var(--fs);font-weight:var(--fw);color:var(--ink-s)}.cols i{width:100%;max-width:38px;margin:6px 0 8px;border-radius:5px 5px 0 0;background:var(--s1);opacity:.85}
+.lane{display:grid;grid-template-columns:170px minmax(0,1fr) 96px;gap:20px;align-items:center;border-top:1px solid var(--line)}.head+.lane{border-top:0}.lane b{display:block;font-weight:var(--fw-b);color:var(--ink-s)}.lane>:nth-child(3){text-align:right}.lane .val{margin:0;font-size:19px}.lane.axis{align-items:start;padding-top:6px}
+.tile figure{margin-top:8px}
+.ring{width:184px;flex:none}.ring .mid{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;pointer-events:none}.ring .val{margin:0;font-size:28px}.ringrow{display:flex;align-items:center;gap:20px 36px}.ringrow>div{flex:1;min-width:0}
+.rank>div{display:grid;grid-template-columns:var(--c1,150px) minmax(0,1fr) var(--c2,156px);gap:4px 20px;align-items:center;padding:var(--row) 0;border-top:1px solid var(--line);font-size:var(--fs-m)}.rank>div:first-child{border-top:0;padding-top:0}.rank>div:last-child{padding-bottom:0}
+.rank b{display:block;font-weight:var(--fw-b);color:var(--ink-s)}.rank>div>:last-child{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink-s)}.rank .bar{height:10px;margin:0;border-radius:4px}.rank .bar>:is(i,s){border-radius:4px}.rank .sum{font-weight:var(--fw-b);color:var(--ink-s)}.rank .sum>.g-good{color:var(--good-ink)}.rank .sum>.g-crit{color:var(--crit-ink)}
+.fall{position:relative;align-self:stretch;min-height:22px;background:linear-gradient(var(--line-s),var(--line-s)) var(--z,0) 0/1px 100% no-repeat}.fall>i{position:absolute;top:4px;bottom:4px;border-radius:3px;opacity:.85}.fall>i.thin{top:calc(50% - 1px);bottom:auto;height:2px;background:var(--line-s);opacity:1}.fall>u{position:absolute;top:calc(100% - 4px);height:calc(2*var(--row) + 9px);width:1px;background:var(--ink2);opacity:.6}.fall>em{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 2px var(--halo);transform:translate(-50%,-50%)}
+.mini{display:inline-grid;grid-template-columns:72px minmax(46px,auto);gap:12px;align-items:center}.mini::before{content:"";height:6px;border-radius:99px;background:linear-gradient(90deg,var(--s1) var(--v),var(--track) 0)}td figure{width:96px;margin-left:auto}tr.off>td{color:var(--ink2)}
+.blank{display:grid;place-content:center;justify-items:center;gap:4px;min-height:180px;padding:16px;border:1px dashed var(--line-s);border-radius:var(--r);font-size:var(--fs-s);color:var(--ink2);text-align:center}.blank b{font-size:var(--fs);font-weight:var(--fw-b);color:var(--ink-s)}.blank.crit b{color:var(--crit-ink)}
+.blank.wait{border:0;background:linear-gradient(90deg,var(--track) 25%,var(--line-s) 50%,var(--track) 75%) 0/200% 100%;animation:wait 1.8s linear infinite}@keyframes wait{to{background-position:-200% 0}}@media(prefers-reduced-motion:reduce){.blank.wait{animation:none}}
+
+/* 11. 折叠和页脚 */
+details{margin-top:16px}summary{cursor:pointer;color:var(--ink2);font-size:var(--fs-m)}summary:hover{color:var(--ink-s)}
+.foot{font-size:var(--fs-s);color:var(--ink2);line-height:1.75}.foot ul{margin:4px 0 0;padding-left:18px}
+
+@media(max-width:980px){main{width:calc(100% - 40px)}.cards,.two,.two.even,.hero{grid-template-columns:minmax(0,1fr)}.hero{gap:20px}.tiles{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){main{width:calc(100% - 24px)}:root{--pad:16px;--gap:12px;--r-l:18px;--fs-h1:26px;--fs-big:34px}header{flex-direction:column;align-items:flex-start}.meta{justify-items:start}.charts{grid-template-columns:1fr}.lane{grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding-top:10px}.lane figure{grid-area:2/1/3/3}.lane.axis{padding-top:4px}.cols{gap:5px}.ringrow{flex-direction:column}.ringrow>div{width:100%}.rank>div{grid-template-columns:minmax(0,1fr) auto}.rank>div>:nth-child(2){grid-area:2/1/3/3}}
+/* board-style end */
+
+/* 这个页面自己的部分 */
+.actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn[aria-pressed=true]{background:var(--shade);color:var(--ink-s)}
+.gap{margin-top:24px}
+.nav button{font:inherit;line-height:20px;padding:8px 18px;border:1px solid var(--edge);border-radius:999px;background:var(--glass);color:var(--ink2);cursor:pointer}.nav button:hover{color:var(--ink-s)}
+h1+.pill{margin-top:8px}.meta .stamp{font-family:var(--font)}#distribution{font-size:19px;line-height:34px}#exposureMove{margin-top:14px}#riskFootnote{margin-top:18px}
+/* 治理表：收起时只留 5 条，细节压成一行 */
+#govScroll:not(.expanded) :is(.gov-more,td:last-child>.small){display:none}
+#govScroll:not(.expanded) td:first-child>.small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#govScroll td{overflow-wrap:anywhere;min-width:0}#govScroll :is(th,td):nth-child(2){text-align:left}#govScroll td:nth-child(2){font-family:var(--font);white-space:normal}#govScroll td:last-child>.small{display:block}
+tr.off>td{text-decoration:line-through}#lpRiskTable td:nth-child(n+3){font-family:var(--font);white-space:normal}th{white-space:normal;vertical-align:bottom}.tall th{align-content:end}.hours :is(th,td):not(:first-child){padding-left:16px}.hours td:first-child{white-space:normal}:is(.scroll,.tall)+p{margin-top:12px}td.note{font-family:var(--font);white-space:normal;padding-left:32px}
+.src{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}.src .kv>span:last-child{font-size:var(--fs-s)}
+/* 英文版：说明列左对齐，下拉框按当前选项定宽，治理表给合约名多留一点 */
+:lang(en) .field{field-sizing:content}:lang(en) td.note,:lang(en) table:has(td.note) th:last-child{text-align:left;padding-left:40px}:lang(en) .notice>.dim{display:block}@media(min-width:1200px){:lang(en) :is(table:has(td.note) th,#pathCompare td.wrap){white-space:nowrap}}@media(max-width:1199px){:lang(en) #pathTable td:nth-child(3){white-space:normal}}
+:lang(en) #govScroll{--cols:minmax(0,2fr) minmax(0,1.15fr) auto auto!important}
+  </style>
+  <script>
+/* board-style charts start：画图代码，不要手改，用 board.py sync 更新 */
+/* 画图代码，不依赖别的库。写 plot('名字',{…})，画到 <figure data-chart="名字"> 里；宽度变了、折叠打开了会自己重画。
+   时间一律用秒，按新加坡时间显示。颜色写变量名，例如 '--s1'。
+
+   type 不写 = 时间图。一张图可以叠这些：
+     series:[{name,color,pts:[[秒,值],…],step,sign}]   线。值写 null 就断开；step 阶梯线；sign 按正负分绿红（只给盈亏用）
+     bars:{name,pts,up,down}                            柱。up、down 是正负两边的颜色
+     stack:{names,colors,pts:[[秒,值1,值2,…],…]}        堆叠柱
+     candles:[[秒,开,高,低,收],…]                       K 线
+     gap:1              给前两条线中间的差上色，谁在上面用谁的颜色
+     refs:[[值,'名字','--warn'],…]                      横的虚线
+     marks:[[秒,'名字'],…]                              竖的事件线，字挤了会自动换行错开
+     bands:[[从,到,'名字','--s2'],…]                    底色时段，颜色可不写
+     strips:[[从,到,'名字','--warn'],…]                 贴着零线的短条，说明某一段在发生什么，名字在读数里
+     gems:[[秒,'名字','--ink2'],…]                      零线上的菱形，标结束或发生的那一刻
+     ticks:[秒,…]                                       图底下的短竖线，标很多次重复的事，比如每次资金费结算
+     fmt 数字写法   from/to 时间范围   h 画图区高度   zero:false 纵轴不从 0 开始   end:1 线尾写数值
+     tip:秒=>['一行字',['--s1','名字','值'],…]          读数要写的和线上的数不一样时用，自己给每一行
+     panels:[{…},{…}]   几层图共用一个时间轴，每层写上面这些，再加 name
+     empty:'一个都没选'  没有线可画时写什么，不写就是“还没有数据”
+     clean:1 不画横格线，只留零线和左边的刻度   plain:1 不写坐标（小图用）   axis:1 只写日期那一行
+   type:'ring'    {parts:[{name,v,color}],total,big,sub}   环形
+   type:'fall'    {rows:[['名字',值],…,['合计']]}           瀑布。不写值的那行是到这里为止的合计
+   type:'pair'    {rows:[['名字',前,后],…],names:['前','后']}   前后对比
+   type:'dots'    {pts:[[x,y,'名字'],…],x:{name,fmt,log},y:{…}}   散点 */
+const plot = (() => {
+  const TZ = 28800, DAY = 86400, HOUR = 3600;
+  const STEPS = [300, 900, 1800, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 3 * DAY, 5 * DAY, 7 * DAY, 14 * DAY, 30 * DAY, 60 * DAY, 90 * DAY, 180 * DAY, 365 * DAY];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const iso = t => new Date((t + TZ) * 1e3).toISOString();
+  const plainNum = v => v.toLocaleString('en', Math.abs(v) < 1 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 2 }).replace('-', '−');
+  const col = c => `var(${c})`;
+  const n1 = v => v.toFixed(1);
+  const textW = s => [...String(s)].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 13.5 : 7.9), 0);
+  const ok = v => v !== null && v !== undefined && Number.isFinite(v);
+  let uid = 0;
+
+  /* 提示框：整页共用一个，跟着鼠标，不会跑出窗口 */
+  let box;
+  const show = (html, cx, cy) => {
+    if (!box) { box = document.createElement('div'); box.className = 'tip'; document.body.append(box); addEventListener('scroll', hide, { passive: true, capture: true }); }
+    box.innerHTML = html; box.style.display = 'block';
+    const w = box.offsetWidth, h = box.offsetHeight;
+    box.style.left = Math.max(8, cx + 16 + w > innerWidth - 8 ? cx - w - 16 : cx + 16) + 'px';
+    box.style.top = Math.max(8, Math.min(cy - h / 2, innerHeight - h - 8)) + 'px';
+  };
+  const hide = () => { if (box) box.style.display = 'none'; };
+  const row = (c, name, v) => `<div><span><i style="background:${col(c)}"></i>${esc(name)}</span><b>${esc(v)}</b></div>`;
+  /* 任何带 data-tip 的东西，鼠标停上去就显示它的字，换行用 \n */
+  document.addEventListener('pointermove', e => {
+    const t = e.target.closest?.('[data-tip]');
+    if (t) show(esc(t.dataset.tip).replace(/\n/g, '<br>'), e.clientX, e.clientY);
+    else if (box && !e.target.closest?.('svg[data-time]')) hide();
+  });
+
+  /* 坐标刻度：取 1、2、5 的整倍数。不用 2.5，不然只写一位小数时 0.25 会写成 0.3 */
+  const nice = (lo, hi, n = 4) => {
+    const raw = (hi - lo) / n || 1, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map(k => k * mag).find(s => s >= raw * .999);
+    const a = Math.floor(lo / st + 1e-9) * st, b = Math.ceil(hi / st - 1e-9) * st, out = [];
+    for (let i = 0; a + i * st <= b + st / 2; i++) { const v = a + i * st; out.push(Math.abs(v) < st / 1e6 ? 0 : +v.toPrecision(12)); }
+    return out;
+  };
+  const near = (pts, t) => {
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) { const m = lo + hi >> 1; if (pts[m][0] < t) lo = m; else hi = m; }
+    return Math.abs(pts[lo][0] - t) <= Math.abs(pts[hi][0] - t) ? lo : hi;
+  };
+  /* 柱子：靠 0 的一头是平的，另一头圆角 */
+  const barPath = (x, w, y0, y1) => {
+    const r = Math.min(3, w / 2, Math.abs(y1 - y0)), s = y1 < y0 ? 1 : -1;
+    return `M${n1(x)} ${n1(y0)}V${n1(y1 + s * r)}Q${n1(x)} ${n1(y1)} ${n1(x + r)} ${n1(y1)}H${n1(x + w - r)}Q${n1(x + w)} ${n1(y1)} ${n1(x + w)} ${n1(y1 + s * r)}V${n1(y0)}Z`;
+  };
+
+  function time(el, o) {
+    const W = Math.max(200, el.clientWidth), plain = o.plain, ps = o.panels || [o], many = ps.length > 1;
+    const lists = p => [...(p.series || []).map(s => s.pts), ...[p.bars?.pts, p.stack?.pts, p.candles].filter(Boolean)];
+    let a = o.from ?? Infinity, b = o.to ?? -Infinity;
+    if (!ok(a) || !ok(b)) for (const p of ps) for (const l of lists(p)) if (l.length) { if (o.from === undefined) a = Math.min(a, l[0][0]); if (o.to === undefined) b = Math.max(b, l.at(-1)[0]); }
+    if (a === b) { a -= HOUR; b += HOUR; }
+    if (!(b > a) || !o.axis && !ps.some(p => lists(p).some(l => l.some(q => ok(q[1]))))) { el.innerHTML = `<div class="blank"><b>${esc(o.empty || '还没有数据')}</b></div>`; return; }
+    const cut = l => l.filter(p => p[0] >= a && p[0] <= b);
+    const L = plain || o.axis ? 0 : o.left || 64, end = ps.some(p => p.end), R = plain || o.axis ? 0 : end ? 74 : 14;
+    const blocks = Math.max(0, ...ps.flatMap(p => [p.bars?.pts, p.stack?.pts, p.candles].filter(Boolean).map(l => cut(l).length)));
+    const slot = blocks ? (W - L - R) / blocks : 0, bw = Math.max(1.5, Math.min(34, slot * .62)), inset = blocks ? Math.min(slot, 40) / 2 : 0;
+    const x = t => L + inset + (t - a) / (b - a) * (W - L - R - 2 * inset);
+
+    const step = STEPS.find(s => (s >= DAY || b - a <= 4 * DAY) && (b - a) / s * (s < DAY ? 66 : 72) <= W - L - R) || STEPS.at(-1), ticks = [];
+    for (let t = Math.ceil((a + TZ) / Math.min(step, DAY)) * Math.min(step, DAY) - TZ; t <= b; t += step) ticks.push(t);
+    const tickText = (t, y) => { const X = x(t); return `<text x="${n1(X)}" y="${y}" text-anchor="${X < L + 20 ? 'start' : X > W - R - 20 ? 'end' : 'middle'}">${(t + TZ) % DAY ? iso(t).slice(11, 16) : iso(t).slice(5, 10)}</text>`; };
+    if (o.axis) { el.innerHTML = `<svg viewBox="0 0 ${W} 18" aria-hidden="true">${ticks.map(t => tickText(t, 13)).join('')}</svg>`; return; }
+
+    /* 事件的字：从上往下找第一行放得下的 */
+    const rows = [], caps = [], marks = (o.marks || []).filter(m => m[0] >= a && m[0] <= b).map(m => {
+      const X = x(m[0]), w = textW(m[1]), left = X + w + 8 > W, s = left ? X - w - 6 : X, e = left ? X : X + w + 12;
+      let r = rows.findIndex(list => list.every(q => e < q[0] || s > q[1])); if (r < 0) r = rows.push([]) - 1; rows[r].push([s, e]);
+      return { X, r, left, text: m[1] };
+    });
+    let yy = marks.length ? rows.length * 19 + 6 : plain ? 4 : 10, g = '', back = '', defs = '';
+    const top = yy, hits = [];
+    ps.forEach((p, k) => {
+      if (many) { yy += k ? 20 : 0; caps.push([yy - 2, yy + 17, L + textW(p.name || '') + 4]); g += `<text x="${L}" y="${yy + 11}" class="cap">${esc(p.name || '')}</text>`; yy += 23; }
+      const h = p.h || (many ? 120 : plain ? 46 : 222), f = p.fmt || o.fmt || plainNum, y0 = yy, id = 'p' + ++uid;
+      const S = (p.series || []).map(s => ({ ...s, pts: cut(s.pts) })).filter(s => s.pts.length), B = p.bars && { ...p.bars, pts: cut(p.bars.pts) }, K = p.stack && { ...p.stack, pts: cut(p.stack.pts) }, C = p.candles && cut(p.candles);
+      const vals = [...S.flatMap(s => s.pts.map(q => q[1])), ...(B ? B.pts.map(q => q[1]) : []), ...(K ? K.pts.map(q => q.slice(1).reduce((m, v) => m + (v || 0), 0)) : []), ...(C ? C.flatMap(q => [q[2], q[3]]) : []), ...(p.refs || []).map(r => r[0])].filter(ok);
+      const zero = p.zero ?? !C; let lo = Math.min(...(zero ? [0] : []), ...vals), hi = Math.max(...(zero ? [0] : []), ...vals); if (!ok(lo) || !ok(hi)) lo = 0, hi = 1; if (hi === lo) hi = lo + 1;
+      const tv = nice(lo, hi, h < 150 ? 3 : 4); if (!plain) { lo = tv[0]; hi = tv.at(-1); }
+      const y = v => y0 + (hi - v) / (hi - lo) * h, base = y(Math.min(hi, Math.max(lo, 0)));
+      const segs = s => s.pts.reduce((r, q) => { if (!ok(q[1])) r.push([]); else r.at(-1).push(q); return r; }, [[]]).filter(r => r.length);
+      const path = (s, seg) => seg.map((q, i) => i ? (s.step ? `H${n1(x(q[0]))}V${n1(y(q[1]))}` : `L${n1(x(q[0]))} ${n1(y(q[1]))}`) : `M${n1(x(q[0]))} ${n1(y(q[1]))}`).join('');
+      const area = (s, to) => segs(s).map(r => `${path(s, r)}V${n1(to)}H${n1(x(r[0][0]))}Z`).join('');
+
+      /* 写在图里的字：几个位置里挑离线、离别的字最远的 */
+      const busy = (p.refs || []).map(r => [L, W - R, y(r[0])]), lines = S.flatMap(s => segs(s).flatMap(r => r.map((q, i) => { const n = r[i + 1] || q; return [x(q[0]), x(n[0]), y(q[1]), y(s.step ? q[1] : n[1])]; })));
+      const place = (text, spots) => {
+        const w = textW(text), best = spots.map(([X, Y, anchor]) => {
+          const x0 = anchor === 'end' ? X - w : anchor === 'middle' ? X - w / 2 : X, x1 = x0 + w, mid = Y - 4; let d = Y < y0 + 10 || Y > y0 + h - 2 ? 2 : 99;
+          for (const [a0, a1, v0, v1] of lines) if (a1 >= x0 && a0 <= x1) d = Math.min(d, mid >= Math.min(v0, v1) && mid <= Math.max(v0, v1) ? 0 : Math.min(Math.abs(mid - v0), Math.abs(mid - v1)));
+          for (const [a0, a1, v] of busy) if (a1 >= x0 && a0 <= x1) d = Math.min(d, Math.abs(mid - v));
+          return { X, Y, anchor, x0, x1, mid, d: Math.min(d, 10) };
+        }).reduce((q, r) => r.d > q.d ? r : q);
+        busy.push([best.x0, best.x1, best.mid]);
+        return `<text x="${n1(best.X)}" y="${n1(best.Y)}" text-anchor="${best.anchor}">${esc(text)}</text>`;
+      };
+      let bandText = '';
+      const refText = [...(p.refs || [])].map(([v, name]) => { const Y = y(v); return place(name, [[L + 6, Y - 6, 'start'], [L + 6, Y + 16, 'start'], [W - R - 6, Y - 6, 'end'], [W - R - 6, Y + 16, 'end']]); }).join('');
+      for (const [f0, t0, name, c] of p.bands || []) { const X0 = Math.max(L, x(Math.max(a, f0))), X1 = Math.min(W - R, x(Math.min(b, t0))); if (X1 > X0) back += `<rect x="${n1(X0)}" width="${n1(X1 - X0)}" y="${y0}" height="${h}" fill="${col(c || '--ink2')}" opacity="${c ? .2 : .09}"/>`, bandText += name && X1 - X0 > textW(name) + 8 ? place(name, [y0 + h - 8, y0 + 17, y0 + h / 2].map(Y => [(X0 + X1) / 2, Y, 'middle'])) : ''; }
+      if (plain) { back += ticks.filter(t => !((t + TZ) % DAY)).map(t => `<line x1="${n1(x(t))}" x2="${n1(x(t))}" y1="0" y2="${y0 + h + 4}" stroke="var(--grid)"/>`).join(''); if (S[0] && zero) back += `<line x1="${n1(x(S[0].pts[0][0]))}" x2="${n1(x(S[0].pts.at(-1)[0]))}" y1="${n1(base)}" y2="${n1(base)}" stroke="var(--line-s)"/>`; }
+      else back += tv.map(v => `${p.clean && v ? '' : `<line x1="${L}" x2="${W - R}" y1="${n1(y(v))}" y2="${n1(y(v))}" stroke="var(--${v ? 'grid' : 'line-s'})"/>`}<text x="${L - 8}" y="${n1(y(v) + 4)}" text-anchor="end">${esc(f(v))}</text>`).join('');
+
+      let m = '';
+      if (B) m += B.pts.filter(q => q[1]).map(q => `<path d="${barPath(x(q[0]) - bw / 2, bw, base, y(q[1]))}" fill="${col(q[1] > 0 ? B.up || '--s2' : B.down || B.up || '--s2')}" opacity=".8"/>`).join('');
+      if (K) m += K.pts.map(q => { let s = 0; const last = q.reduce((l, v, i) => i && v ? i : l, -1); return q.slice(1).map((v, i) => { if (!v) return ''; const from = y(s), to = y(s += v), X = x(q[0]) - bw / 2, hh = Math.max(.5, from - to - (i + 1 === last ? 0 : 1.5)); return i + 1 === last ? `<path d="${barPath(X, bw, from, from - hh)}" fill="${col(K.colors[i])}"/>` : `<rect x="${n1(X)}" width="${n1(bw)}" y="${n1(from - hh)}" height="${n1(hh)}" fill="${col(K.colors[i])}"/>`; }).join(''); }).join('');
+      if (C) m += C.map(([t, op, hh, ll, cl]) => { const X = x(t), c = col(cl >= op ? '--s1' : '--s2'), t1 = y(Math.max(op, cl)), t2 = y(Math.min(op, cl)); return `<line x1="${n1(X)}" x2="${n1(X)}" y1="${n1(y(hh))}" y2="${n1(y(ll))}" stroke="${c}"/><rect x="${n1(X - bw / 2)}" width="${n1(bw)}" y="${n1(t1)}" height="${n1(Math.max(1.5, t2 - t1))}" rx="1" fill="${c}"/>`; }).join('');
+      if (p.gap && S.length > 1) {
+        /* 两条线断在同样的地方就一段一段涂，不会把没数据的时段也涂上 */
+        const [A, Z] = S, sa = segs(A), sz = segs(Z), both = sa.length === sz.length ? sa.map((r, i) => [r, sz[i]]) : [[sa.flat(), sz.flat()]], over = (s, r) => `${path(s, r)}V${y0}H${n1(x(r[0][0]))}Z`;
+        const shape = both.map(([ra, rz]) => `${path(A, ra)}${[...rz].reverse().map((q, i) => i && Z.step ? `V${n1(y(q[1]))}H${n1(x(q[0]))}` : `L${n1(x(q[0]))} ${n1(y(q[1]))}`).join('')}Z`).join('');
+        defs += `<clipPath id="${id}a"><path d="${both.map(r => over(Z, r[1])).join('')}"/></clipPath><clipPath id="${id}b"><path d="${both.map(r => over(A, r[0])).join('')}"/></clipPath>`;
+        m += `<path d="${shape}" fill="${col(A.color)}" opacity=".2" clip-path="url(#${id}a)"/><path d="${shape}" fill="${col(Z.color)}" opacity=".26" clip-path="url(#${id}b)"/>`;
+      }
+      if (S.some(s => s.sign)) defs += `<clipPath id="${id}u"><rect x="0" y="${y0 - 3}" width="${W}" height="${n1(Math.max(0, base - y0 + 3))}"/></clipPath><clipPath id="${id}d"><rect x="0" y="${n1(base)}" width="${W}" height="${n1(Math.max(0, y0 + h - base + 3))}"/></clipPath>`;
+      if (S.length === 1 && !S[0].sign && zero && !p.bands?.some(q => q[3])) m += `<path d="${area(S[0], base)}" fill="${col(S[0].color)}" opacity=".13"/>`;
+      m += (p.refs || []).map(([v, , c]) => `<line x1="${L}" x2="${W - R}" y1="${n1(y(v))}" y2="${n1(y(v))}" stroke="${col(c || '--warn')}" stroke-dasharray="5 4"/>`).join('');
+      m += [...S].reverse().map(s => { const d = segs(s).map(r => path(s, r)).join(''), ln = (c, extra = '') => `<path d="${d}" fill="none" stroke="${col(c)}" stroke-width="1.6" stroke-linejoin="round"${extra}/>`; return s.sign ? [['--good', 'u'], ['--crit', 'd']].map(([c, q]) => `<g clip-path="url(#${id}${q})"><path d="${area(s, base)}" fill="${col(c)}" opacity=".15"/>${ln(c)}</g>`).join('') : ln(s.color); }).join('');
+      const tails = S.map(s => ({ s, q: s.pts.slice().reverse().find(q => ok(q[1])) })).filter(q => q.q).map(({ s, q }) => ({ X: x(q[0]), Y: y(q[1]), v: q[1], c: s.sign ? (q[1] < 0 ? '--crit' : '--good') : s.color })).sort((q, r) => q.Y - r.Y);
+      m += tails.filter(q => !p.gems?.some(z => Math.abs(x(z[0]) - q.X) < 14)).map(q => `<circle cx="${n1(q.X)}" cy="${n1(q.Y)}" r="3.5" fill="${col(q.c)}"/>`).join('');
+      const inside = t => t >= a && t <= b;
+      m = (p.strips || []).filter(q => q[1] > a && q[0] < b).map(([f0, t0, , c]) => { const X0 = x(Math.max(a, f0)); return `<rect x="${n1(X0)}" width="${n1(Math.max(2, x(Math.min(b, t0)) - X0))}" y="${n1(base - 4)}" height="8" rx="3" fill="${col(c || '--warn')}" opacity=".45"/>`; }).join('') + m;
+      m += (p.gems || []).filter(q => inside(q[0])).map(([t, name, c]) => { const X = x(t), left = X + textW(name) + 14 > W; return `<path d="M${n1(X)} ${n1(base - 6)}l6 6l-6 6l-6 -6Z" fill="${col(c || '--ink2')}" stroke="var(--halo)" stroke-width="1.5"/><text x="${n1(X + (left ? -11 : 11))}" y="${n1(base + 4.5)}" text-anchor="${left ? 'end' : 'start'}" class="mark">${esc(name)}</text>`; }).join('');
+      m += (p.ticks || []).filter(inside).map(t => `<line x1="${n1(x(t))}" x2="${n1(x(t))}" y1="${y0 + h}" y2="${y0 + h + 5}" stroke="var(--ink2)"/>`).join('');
+      if (p.end) { let prev = -99; m += tails.map(q => { prev = Math.max(q.Y + 4, prev + 16); return `<text x="${n1(q.X + 9)}" y="${n1(prev)}" class="end">${esc(f(q.v))}</text>`; }).join(''); }
+      g += m + refText + bandText;
+      hits.push({ S, B, K, C, f, y, strips: p.strips || [] }); yy += h;
+    });
+    const bottom = yy, H = bottom + (plain ? 6 : 27);
+    if (!plain) g += ticks.map(t => tickText(t, H - 4)).join('');
+    /* 事件线碰到每层的标题就断开，不从字上穿过去 */
+    const mline = m => { let d = `M${n1(m.X)} ${m.r * 19 + 4}`; for (const [y0, y1, x1] of caps) if (m.X < x1) d += `V${Math.max(y0, m.r * 19 + 4)}M${n1(m.X)} ${y1}`; return d + 'V' + bottom; };
+    g += marks.map(m => `<path d="${mline(m)}" fill="none" stroke="var(--ink2)" stroke-dasharray="3 3" opacity=".75"/><text x="${n1(m.X + (m.left ? -6 : 6))}" y="${m.r * 19 + 15}" text-anchor="${m.left ? 'end' : 'start'}" class="mark">${esc(m.text)}</text>`).join('');
+    el.innerHTML = `<svg data-time viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${esc(o.name || '')}"><defs>${defs}</defs>${back}${g}<g class="cur" visibility="hidden"><line y1="${top}" y2="${bottom}" stroke="var(--ink2)"/><g></g></g></svg>`;
+
+    /* 读数：竖线停在最近的一个时间点，几层图一起读 */
+    const svg = el.firstChild, cur = svg.querySelector('.cur'), steps = hits.flatMap(q => [...q.S.map(s => s.pts), q.B?.pts, q.K?.pts, q.C].filter(Boolean)).sort((p, q) => q.length - p.length)[0] || [];
+    if (!steps.length) return;
+    const pick = (pts, t) => { if (!pts.length) return null; const q = pts[near(pts, t)], gap = pts.length > 1 ? (pts.at(-1)[0] - pts[0][0]) / (pts.length - 1) : DAY; return Math.abs(q[0] - t) <= gap * 1.5 ? q : null; };
+    let at = -1;
+    const read = (i, cx, cy) => {
+      at = i; const t = steps[i][0], X = x(t); let html = `<span class="dim">${iso(t).slice(5, 16).replace('T', ' ')}</span>`, dots = '';
+      if (o.tip) html += o.tip(t).map(q => typeof q === 'string' ? `<div>${esc(q)}</div>` : row(...q)).join('');
+      for (const q of hits) {
+        for (const [f0, t0, name, c] of q.strips) if (!o.tip && t >= f0 && t <= t0) html += row(c || '--warn', name, '');
+        for (const s of q.S) { const v = pick(s.pts, t), has = v && ok(v[1]), c = s.sign && has ? (v[1] < 0 ? '--crit' : '--good') : s.color; if (!o.tip) html += row(c, s.name, has ? q.f(v[1]) : '—'); if (has) dots += `<circle cx="${n1(x(v[0]))}" cy="${n1(q.y(v[1]))}" r="4" fill="${col(c)}" stroke="var(--halo)" stroke-width="2"/>`; }
+        if (q.B && !o.tip) { const v = pick(q.B.pts, t); html += row(v && v[1] < 0 ? q.B.down || q.B.up || '--s2' : q.B.up || '--s2', q.B.name, v && ok(v[1]) ? q.f(v[1]) : '—'); }
+        if (q.K && !o.tip) { const v = pick(q.K.pts, t); q.K.names.forEach((name, j) => { html += row(q.K.colors[j], name, v && ok(v[j + 1]) ? q.f(v[j + 1]) : '—'); }); if (v) html += row('--line-s', '合计', q.f(v.slice(1).reduce((m, z) => m + (z || 0), 0))); }
+        if (q.C && !o.tip) { const v = pick(q.C, t); if (v) ['开', '高', '低', '收'].forEach((name, j) => { html += row(v[4] >= v[1] ? '--s1' : '--s2', name, q.f(v[j + 1])); }); }
+      }
+      cur.setAttribute('visibility', 'visible'); cur.firstChild.setAttribute('x1', X); cur.firstChild.setAttribute('x2', X); cur.lastChild.innerHTML = dots;
+      const r = svg.getBoundingClientRect(); show(html, cx ?? r.left + X / W * r.width, cy ?? r.top + r.height / 2);
+    };
+    const off = () => { cur.setAttribute('visibility', 'hidden'); hide(); };
+    svg.onpointermove = e => { const r = svg.getBoundingClientRect(), t = a + ((e.clientX - r.left) / r.width * W - L - inset) / (W - L - R - 2 * inset) * (b - a); const i = near(steps, t); read(i, r.left + x(steps[i][0]) / W * r.width, e.clientY); };
+    svg.onpointerleave = off; svg.onblur = off;
+    svg.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); read(Math.max(0, Math.min(steps.length - 1, at < 0 ? steps.length - 1 : at + d))); } };
+  }
+
+  function ring(el, o) {
+    const r = 76, C = 2 * Math.PI * r, sum = o.parts.reduce((s, p) => s + p.v, 0), total = o.total || sum, f = o.fmt || plainNum, gap = o.parts.filter(p => p.v).length > 1 ? 3 : 0;
+    let at = 0;
+    const arcs = total ? o.parts.filter(p => p.v > 0).map(p => { const len = Math.min(1, p.v / total) * C, s = `<circle cx="92" cy="92" r="${r}" fill="none" stroke="${col(p.color)}" stroke-width="14" stroke-dasharray="${Math.max(1, len - gap).toFixed(2)} ${(C * 2).toFixed(2)}" stroke-dashoffset="${(-at - gap / 2).toFixed(2)}" transform="rotate(-90 92 92)" data-tip="${esc(`${p.name}\n${f(p.v)} · ${(p.v / total * 100).toFixed(1)}%`)}"/>`; at += len; return s; }).join('') : '';
+    el.innerHTML = `<svg viewBox="0 0 184 184" role="img" aria-label="${esc(o.name || '')}"><circle cx="92" cy="92" r="${r}" fill="none" stroke="var(--track)" stroke-width="14"/>${arcs}</svg><div class="mid"><div class="val">${esc(o.big)}</div><div class="lab">${esc(o.sub || '')}</div></div>`;
+  }
+
+  /* 瀑布和前后对比都是“名字 | 图 | 数字”三列，和 rank 用同一套样式 */
+  const span = vals => { const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), w = hi - lo || 1; return v => (v - lo) / w * 100; };
+  function fall(el, o) {
+    const f = o.fmt || plainNum; let at = 0;
+    const rows = o.rows.map(([name, v]) => { if (v === undefined) return { name, v: at, a: 0, b: at, sum: 1 }; const a = at; at = +(at + v).toFixed(10); return { name, v, a, b: at }; }), p = span(rows.flatMap(r => [r.a, r.b]));
+    el.innerHTML = `<div class="rank" style="--z:${p(0).toFixed(2)}%">${rows.map((r, i) => { const l = Math.min(p(r.a), p(r.b)), w = Math.abs(p(r.a) - p(r.b)); return `<div${r.sum ? ' class="sum"' : ''} data-tip="${esc(`${r.name} ${f(r.v)}${r.sum ? '' : `\n到这里 ${f(r.b)}`}`)}"><span>${esc(r.name)}</span><div class="fall"><i style="left:${l.toFixed(2)}%;width:max(2px,${w.toFixed(2)}%);background:${col(r.sum ? '--ink' : r.v < 0 ? '--crit' : '--good')}"></i>${i < rows.length - 1 ? `<u style="left:${p(r.b).toFixed(2)}%"></u>` : ''}</div><span class="${r.sum ? (r.v < 0 ? 'g-crit' : r.v > 0 ? 'g-good' : '') : ''}">${esc(f(r.v))}</span></div>`; }).join('')}</div>`;
+  }
+  function pair(el, o) {
+    const f = o.fmt || plainNum, all = o.rows.flatMap(r => [r[1], r[2]]), p = span(all), c = o.colors || ['--s2', '--s1'];
+    el.innerHTML = `<div class="rank" style="--z:${p(0).toFixed(2)}%">${o.rows.map(([name, a, b]) => `<div data-tip="${esc(`${name}\n${o.names[0]} ${f(a)}\n${o.names[1]} ${f(b)}`)}"><span>${esc(name)}</span><div class="fall"><i class="thin" style="left:${Math.min(p(a), p(b)).toFixed(2)}%;width:${Math.abs(p(a) - p(b)).toFixed(2)}%"></i><em style="left:${p(a).toFixed(2)}%;background:${col(c[0])}"></em><em style="left:${p(b).toFixed(2)}%;background:${col(c[1])}"></em></div><span><span class="dim">${esc(f(a))} →</span> ${esc(f(b))}</span></div>`).join('')}</div>`;
+  }
+
+  function dots(el, o) {
+    const W = Math.max(200, el.clientWidth), H = o.h || 290, L = 64, R = 16, T = 28, Bm = 46, X = o.x || {}, Y = o.y || {}, fx = X.fmt || plainNum, fy = Y.fmt || plainNum;
+    const axis = (vals, k, n) => { if (k.log) { const all = []; for (let e = -9; e < 13; e++) for (const q of [1, 2, 5]) all.push(+(q * 10 ** e).toPrecision(3)); const a = all.slice().reverse().find(v => v <= Math.min(...vals)), b = all.find(v => v >= Math.max(...vals) && v > a), t = all.filter(v => v >= a && v <= b), s = Math.log10(b / a); return { t: t.length > n ? t.filter(v => Number.isInteger(+Math.log10(v).toFixed(6))) : t, p: v => Math.log10(v / a) / s }; } const t = nice(Math.min(...(k.zero === false ? [] : [0]), ...vals), Math.max(...vals), n); return { t, p: v => (v - t[0]) / (t.at(-1) - t[0]) }; };
+    const ax = axis(o.pts.map(p => p[0]), X, Math.max(2, Math.min(9, Math.floor((W - L - R) / 70)))), ay = axis(o.pts.map(p => p[1]), Y, Y.log ? 7 : 4), px = v => L + ax.p(v) * (W - L - R), py = v => H - Bm - ay.p(v) * (H - T - Bm);
+    const ref = Y.ref && `<line x1="${L}" x2="${W - R}" y1="${n1(py(Y.ref[0]))}" y2="${n1(py(Y.ref[0]))}" stroke="var(--warn)" stroke-dasharray="5 4"/><text x="${W - R}" y="${n1(py(Y.ref[0]) - 6)}" text-anchor="end">${esc(Y.ref[1])}</text>`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.name || '')}">${ay.t.map(v => `<line x1="${L}" x2="${W - R}" y1="${n1(py(v))}" y2="${n1(py(v))}" stroke="var(--grid)"/><text x="${L - 8}" y="${n1(py(v) + 4)}" text-anchor="end">${esc(fy(v))}</text>`).join('')}${ax.t.map(v => `<text x="${n1(px(v))}" y="${H - Bm + 19}" text-anchor="${px(v) > W - R - 20 ? 'end' : 'middle'}">${esc(fx(v))}</text>`).join('')}<text x="${L}" y="13">${esc(Y.name || '')}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${esc(X.name || '')}</text>${ref || ''}${o.pts.map(p => `<g data-tip="${esc(`${p[2] || ''}\n${X.name || ''} ${fx(p[0])}\n${Y.name || ''} ${fy(p[1])}`)}"><circle cx="${n1(px(p[0]))}" cy="${n1(py(p[1]))}" r="12" fill="transparent"/><circle cx="${n1(px(p[0]))}" cy="${n1(py(p[1]))}" r="5" fill="${col(p[3] || '--s1')}" fill-opacity=".75" stroke="var(--halo)" stroke-width="1.5"/></g>`).join('')}</svg>`;
+  }
+
+  const kinds = { time, ring, fall, pair, dots }, live = new Map();
+  const draw = el => { const q = live.get(el), w = el.clientWidth; if (w && w !== q.w) { q.w = w; if (el.matches(':hover')) hide(); try { kinds[q.o.type || 'time'](el, q.o); } catch (e) { console.error(e); } } }; // 一张图画不出来，不能连累页面其他部分
+  const ro = new ResizeObserver(list => list.forEach(e => draw(e.target)));
+  /* 再调一次就是更新：plot('名字',{…新的参数}) */
+  return (name, o) => document.querySelectorAll(`[data-chart="${name}"]`).forEach(el => { live.set(el, { o, w: 0 }); draw(el); ro.observe(el); });
+})();
+/* board-style charts end */
+  </script>
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
   <main>
-    <div class="freeze-banner" role="note" data-i18n="已于 2026-12-23 18:24:05（新加坡时间）冻结页面全部数据，看板不再更新维护。">All data on this page was frozen at 2026-12-23 18:24:05 (Singapore time). This board is no longer updated or maintained.</div>
-    <header class="topbar"><a class="brand" href="/">P<span>×</span>H <small>MONITOR</small></a><span class="tag" data-i18n="公开数据 · 只读测算">Public data · Read-only estimates</span><div class="topbar-actions"><span id="connection" class="status" data-i18n="已冻结">Frozen</span><button id="languageToggle" class="language-toggle" type="button" aria-label="Switch to Chinese" lang="zh-CN">中文</button></div></header>
-    <div class="repository-links"><nav aria-label="Code and historical data" data-i18n-aria-label="代码与历史数据"><svg class="github-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .75a11.25 11.25 0 0 0-3.56 21.92c.56.1.77-.24.77-.54v-2.1c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.64-1.25-1.64-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.72 2.63 1.22 3.27.93.1-.72.39-1.22.71-1.5-2.5-.28-5.13-1.25-5.13-5.56 0-1.23.44-2.24 1.16-3.03-.12-.28-.5-1.43.11-2.98 0 0 .95-.3 3.09 1.16a10.76 10.76 0 0 1 5.62 0c2.14-1.46 3.09-1.16 3.09-1.16.61 1.55.23 2.7.11 2.98.72.79 1.16 1.8 1.16 3.03 0 4.32-2.64 5.28-5.15 5.56.4.35.76 1.03.76 2.08v3.09c0 .3.2.65.78.54A11.25 11.25 0 0 0 12 .75Z"/></svg><a href="https://github.com/bibi45c/papertrade-monitor" target="_blank" rel="noopener noreferrer" data-i18n="页面代码">Source code</a><span aria-hidden="true">/</span><a href="https://github.com/bibi45c/papertrade-monitor-data" target="_blank" rel="noopener noreferrer" data-i18n="1 分钟历史数据归档">1-minute data archive</a></nav><small data-i18n="有些时段数据不全">Data is incomplete for some periods</small></div>
-    <section class="hero"><div><p class="eyebrow">PAPERTRADE / HYPERLIQUID</p><h1 data-i18n="Papertrade 监控存档">Papertrade monitor archive</h1><p class="intro" data-i18n="链上报价、深度、兑付队列，还有拿 PAPER 的成本和分红。">Track on-chain quotes, market depth and payout queues. Compare the cost of acquiring PAPER with its dividend cash flow.</p></div><div class="clock"><span data-i18n="数据冻结于 · 新加坡时间">Data frozen at · Singapore time</span><strong id="updated">—</strong><small data-i18n="已停止采集 · 不再刷新">Collection stopped · No further refresh</small></div></section>
+    <nav class="nav" aria-label="Code and historical data" data-i18n-aria-label="代码与历史数据"><a id="allBoards" href="https://juiceless.cn/boards/" data-i18n="← 全部看板">← All boards</a><div><a href="https://github.com/bibi45c/papertrade-monitor" target="_blank" rel="noopener noreferrer" data-i18n="页面代码">Source code</a><a href="https://github.com/bibi45c/papertrade-monitor-data" target="_blank" rel="noopener noreferrer" data-i18n="1 分钟历史数据归档">1-minute data archive</a><button id="languageToggle" type="button" aria-label="Switch to Chinese" lang="zh-CN">中文</button></div></nav>
+    <header><div><h1 data-i18n="Papertrade 监控存档">Papertrade monitor archive</h1><span class="pill" data-i18n="公开数据 · 只读测算">Public data · Read-only estimates</span><p class="dim" data-i18n="链上报价、深度、兑付队列，还有拿 PAPER 的成本和分红。">Track on-chain quotes, market depth and payout queues. Compare the cost of acquiring PAPER with its dividend cash flow.</p></div>
+    <div class="meta"><span id="connection" class="state" data-i18n="已冻结">Frozen</span><span class="stamp" data-i18n="数据冻结于 · 新加坡时间">Data frozen at · Singapore time</span><span class="stamp"><b id="updated">—</b></span><span class="stamp" data-i18n="已停止采集 · 不再刷新">Collection stopped · No further refresh</span></div></header>
+    <div class="notice" role="note"><b data-i18n="已于 2026-12-23 18:24:05（新加坡时间）冻结页面全部数据，看板不再更新维护。">All data on this page was frozen at 2026-12-23 18:24:05 (Singapore time). This board is no longer updated or maintained.</b><span class="dim" data-i18n="有些时段数据不全">Data is incomplete for some periods</span></div>
     <div id="notice" class="notice" role="status" data-i18n="正在读取冻结数据…">Loading the frozen data…</div>
-    <section class="metrics" aria-label="Protocol overview" data-i18n-aria-label="协议概览">
-      <article><span data-i18n="PAPER 总供应">Total PAPER supply</span><strong id="supply">—</strong><small id="supplyNote" data-i18n="铸币会稀释份额">Minting dilutes existing shares</small></article>
-      <article><span data-i18n="铸币率">Mint rate</span><strong id="mintRate">—</strong><small data-i18n="PAPER / 合格亏损 1 U">PAPER / 1 U of eligible loss</small></article>
-      <article><span data-i18n="待分配奖励">Pending protocol rewards</span><strong id="pending">—</strong><small data-i18n="还没分，不算到手">Pending allocation; not counted as your cash income</small></article>
-      <article><span data-i18n="LP 可用余额">Available LP balance</span><strong id="lp">—</strong><small id="capNote" data-i18n="超额分配阈值 —">Excess allocation threshold —</small></article>
-      <article><span data-i18n="兑付队列">Payout queue</span><strong id="queue">—</strong><small id="queueNote" data-i18n="等待数据…">Amounts and request counts recorded separately</small></article>
-      <article><span data-i18n="已质押量">Actual staked supply</span><strong id="staked">—</strong><small id="stakeNote">—</small></article>
+    <section class="card" aria-label="Protocol overview" data-i18n-aria-label="协议概览"><div class="tiles" style="--n:6">
+      <div class="tile"><div class="lab" data-i18n="PAPER 总供应">Total PAPER supply</div><div class="val" id="supply">—</div><div class="sub" id="supplyNote" data-i18n="铸币会稀释份额">Minting dilutes existing shares</div></div>
+      <div class="tile"><div class="lab" data-i18n="铸币率">Mint rate</div><div class="val" id="mintRate">—</div><div class="sub" data-i18n="PAPER / 合格亏损 1 U">PAPER / 1 U of eligible loss</div></div>
+      <div class="tile"><div class="lab" data-i18n="待分配奖励">Pending protocol rewards</div><div class="val" id="pending">—</div><div class="sub" data-i18n="还没分，不算到手">Pending allocation; not counted as your cash income</div></div>
+      <div class="tile"><div class="lab" data-i18n="LP 可用余额">Available LP balance</div><div class="val" id="lp">—</div><div class="sub" id="capNote" data-i18n="超额分配阈值 —">Excess allocation threshold —</div></div>
+      <div class="tile"><div class="lab" data-i18n="兑付队列">Payout queue</div><div class="val" id="queue">—</div><div class="sub" id="queueNote" data-i18n="等待数据…">Amounts and request counts recorded separately</div></div>
+      <div class="tile"><div class="lab" data-i18n="已质押量">Actual staked supply</div><div class="val" id="staked">—</div><div class="sub" id="stakeNote">—</div></div></div></section>
+    <section class="card" aria-label="Trader exposure and LP vault" data-i18n-aria-label="交易者净持仓与 LP 金库"><div class="head"><h2 data-i18n="交易者净持仓与 LP 金库">Trader net exposure and the LP vault</h2><div class="actions"><button id="hideLaunch" class="btn" type="button" aria-pressed="true" data-i18n="隐藏项目前 3 天" hidden>Hide the first 3 days</button><select class="field" id="exposureRange" aria-label="Exposure range" data-i18n-aria-label="净持仓区间"><option value="3" data-i18n="冻结前 3 天">Last 3 days before the freeze</option><option value="7" selected data-i18n="冻结前 7 天">Last 7 days before the freeze</option><option value="30" data-i18n="冻结前 30 天">Last 30 days before the freeze</option><option value="0" data-i18n="全部">All</option></select></div></div>
+      <div class="tiles" style="--n:3"><div class="tile"><div class="lab" data-i18n="BTC 净持仓（多 − 空）">BTC net (long − short)</div><div class="val" id="expBtc">—</div><div class="sub" id="expBtcNote">—</div></div><div class="tile"><div class="lab" data-i18n="ETH 净持仓（多 − 空）">ETH net (long − short)</div><div class="val" id="expEth">—</div><div class="sub" id="expEthNote">—</div></div><div class="tile"><div class="lab" data-i18n="合计净敞口（同涨同跌）">Combined same-direction exposure</div><div class="val" id="expTotal">—</div><div class="sub" id="expTotalNote" data-i18n="交易者整体赚钱由 LP 赔">Paid out of the LP when traders win as a whole</div></div><div class="tile"><div class="lab" data-i18n="LP 可用余额（金库）">LP bankroll available (vault)</div><div class="val" id="expLp">—</div><div class="sub" id="expLpNote">—</div></div><div class="tile"><div class="lab" data-i18n="协议托管总额 treasury()">Protocol treasury()</div><div class="val" id="expTvl">—</div><div class="sub" id="expTvlNote">—</div></div><div class="tile"><div class="lab" data-i18n="LP 扣除交易者浮盈">LP net of trader unrealized PnL</div><div class="val" id="expEffLp">—</div><div class="sub" id="expEffLpNote">—</div></div></div>
+      <div class="head gap" style="margin-bottom:8px"><span data-i18n="涨跌幅 · 多空持仓 · LP 余额（15 分钟）">Price change · long/short open-interest scissors · LP balance (15 min)</span><span class="side" id="exposureState" data-i18n="正在读取历史">Loading history</span></div>
+      <p id="exposureKey" style="margin-bottom:6px"></p><figure data-chart="exposure"></figure>
+      <p id="exposureMove" class="small dim"></p>
+      <div class="scroll gap"><table><thead><tr><th data-i18n="LP 打穿测算">LP depletion estimate</th><th data-i18n="交易者净持仓">Net trader exposure</th><th data-i18n="上涨到 200 万 / 到 0">Rise to 2M / Zero</th><th data-i18n="下跌到 200 万 / 到 0">Fall to 2M / Zero</th></tr></thead><tbody id="lpRiskTable"></tbody></table></div>
     </section>
-    <section class="panel exposure" aria-label="Trader exposure and LP vault" data-i18n-aria-label="交易者净持仓与 LP 金库"><div class="section-heading"><div><p class="eyebrow">EXPOSURE &amp; VAULT</p><h2 data-i18n="交易者净持仓与 LP 金库">Trader net exposure and the LP vault</h2></div><div class="chart-actions"><button id="hideLaunch" class="chart-toggle" type="button" aria-pressed="true" data-i18n="隐藏项目前 3 天" hidden>Hide the first 3 days</button><select id="exposureRange" aria-label="Exposure range" data-i18n-aria-label="净持仓区间"><option value="3" data-i18n="冻结前 3 天">Last 3 days before the freeze</option><option value="7" selected data-i18n="冻结前 7 天">Last 7 days before the freeze</option><option value="30" data-i18n="冻结前 30 天">Last 30 days before the freeze</option><option value="0" data-i18n="全部">All</option></select></div></div>
-      <div class="history-metrics exposure-metrics"><div><span data-i18n="BTC 净持仓（多 − 空）">BTC net (long − short)</span><strong id="expBtc">—</strong><small id="expBtcNote">—</small></div><div><span data-i18n="ETH 净持仓（多 − 空）">ETH net (long − short)</span><strong id="expEth">—</strong><small id="expEthNote">—</small></div><div><span data-i18n="合计净敞口（同涨同跌）">Combined same-direction exposure</span><strong id="expTotal">—</strong><small id="expTotalNote" data-i18n="交易者整体赚钱由 LP 赔">Paid out of the LP when traders win as a whole</small></div><div><span data-i18n="LP 可用余额（金库）">LP bankroll available (vault)</span><strong id="expLp">—</strong><small id="expLpNote">—</small></div><div><span data-i18n="协议托管总额 treasury()">Protocol treasury()</span><strong id="expTvl">—</strong><small id="expTvlNote">—</small></div><div><span data-i18n="LP 扣除交易者浮盈">LP net of trader unrealized PnL</span><strong id="expEffLp">—</strong><small id="expEffLpNote">—</small></div></div>
-      <div class="chart-heading"><span data-i18n="涨跌幅 · 多空持仓 · LP 余额（15 分钟）">Price change · long/short open-interest scissors · LP balance (15 min)</span><span class="subtle" id="exposureState" data-i18n="正在读取历史">Loading history</span></div>
-      <div class="exposure-chart-wrap"><svg id="exposureChart" viewBox="0 0 1000 470" role="img" aria-label="Exposure and LP history" data-i18n-aria-label="净持仓与 LP 历史"></svg><div id="exposureTip" class="exposure-tip" hidden></div></div>
-      <p id="exposureMove" class="footnote"></p>
-      <div class="table-scroll"><table><thead><tr><th data-i18n="LP 打穿测算">LP depletion estimate</th><th data-i18n="交易者净持仓">Net trader exposure</th><th data-i18n="上涨到 200 万 / 到 0">Rise to 2M / Zero</th><th data-i18n="下跌到 200 万 / 到 0">Fall to 2M / Zero</th></tr></thead><tbody id="lpRiskTable"></tbody></table></div>
+    <section class="card" aria-label="Risk and rule-change alerts" data-i18n-aria-label="风险与规则变更预警"><div class="head"><h2 data-i18n="上新、改规则和跳空预警">Listings, rule changes and gap risk</h2><span id="riskState" class="side" data-i18n="等待数据">Waiting for data</span></div>
+      <div class="tiles" style="--n:4"><div class="tile"><div class="lab" data-i18n="timelock 待执行操作">Scheduled timelock operations</div><div class="val" id="govCount">—</div><div class="sub" id="govNote" data-i18n="owner 是 timelock，10-20 起最短延迟从 7 天减到 1 天；上新、改参数、升级至少提前 1 天排程">Owner is a timelock: its minimum delay fell from 7 days to 1 day on 10-20; listings, parameter changes and upgrades are scheduled at least 1 day ahead</div></div><div class="tile"><div class="lab" data-i18n="变更提醒数">Listing / Parameter / Status changes</div><div class="val" id="listingCount">—</div><div class="sub" id="listingNote" data-i18n="跟上线时的 BTC、ETH 参数比">Compared with the initial BTC/ETH baseline</div></div><div class="tile"><div class="lab" data-i18n="涨多少 LP 会跌破 200 万">Price rise that takes LP below 2M</div><div class="val" id="lpCliffMove">—</div><div class="sub" id="lpCliffNote" data-i18n="按净持仓全部兑现算，偏保守">Conservative estimate assuming all net trader positions settle</div></div><div class="tile"><div class="lab" data-i18n="下一个宏观事件">Next macro event</div><div class="val" id="nextEvent">—</div><div class="sub" id="nextEventNote" data-i18n="FOMC、CPI、非农前后 30 分钟波动大">FOMC, CPI and payrolls; elevated volatility within 30 minutes before/after</div></div></div>
+      <table id="govScroll" class="tall gap" style="--h:560px;--cols:minmax(0,2.3fr) minmax(0,1fr) auto auto"><thead><tr><th class="wrap" data-i18n="timelock 排程">Scheduled operation (timelock)</th><th data-i18n="目标合约">Target contract</th><th data-i18n="可执行时间（新加坡）">Executable at · Singapore</th><th data-i18n="状态">Status</th></tr></thead><tbody id="govTable" tabindex="0"></tbody></table>
+      <button id="govToggle" class="btn" style="margin-top:12px" type="button" aria-expanded="false" aria-controls="govScroll" hidden></button>
+      <div class="scroll gap"><table><thead><tr><th class="wrap" data-i18n="变更明细">Listing and parameter alerts</th><th data-i18n="级别">Severity</th></tr></thead><tbody id="listingTable"></tbody></table></div>
+      <p id="riskFootnote" class="small dim" data-i18n="治理记录来自链上日志，有缺口会标出来；认不出的函数只列原始参数，不猜用途。LP 打穿测算没算清算保证金收入和分批平仓。">Governance events are backfilled from public on-chain logs; gaps are explicitly marked. Unknown functions retain raw parameters without claiming a specific contract action. Binance second-level collection is disabled. LP depletion estimates exclude liquidation-margin income and staged closing.</p>
     </section>
-    <section class="panel" aria-label="Risk and rule-change alerts" data-i18n-aria-label="风险与规则变更预警"><div class="section-heading"><div><p class="eyebrow">RISK &amp; GOVERNANCE</p><h2 data-i18n="上新、改规则和跳空预警">Listings, rule changes and gap risk</h2></div><span id="riskState" class="subtle" data-i18n="等待数据">Waiting for data</span></div>
-      <div class="history-metrics"><div><span data-i18n="timelock 待执行操作">Scheduled timelock operations</span><strong id="govCount">—</strong><small id="govNote" data-i18n="owner 是 timelock，10-20 起最短延迟从 7 天减到 1 天；上新、改参数、升级至少提前 1 天排程">Owner is a timelock: its minimum delay fell from 7 days to 1 day on 10-20; listings, parameter changes and upgrades are scheduled at least 1 day ahead</small></div><div><span data-i18n="变更提醒数">Listing / Parameter / Status changes</span><strong id="listingCount">—</strong><small id="listingNote" data-i18n="跟上线时的 BTC、ETH 参数比">Compared with the initial BTC/ETH baseline</small></div><div><span data-i18n="涨多少 LP 会跌破 200 万">Price rise that takes LP below 2M</span><strong id="lpCliffMove">—</strong><small id="lpCliffNote" data-i18n="按净持仓全部兑现算，偏保守">Conservative estimate assuming all net trader positions settle</small></div><div><span data-i18n="下一个宏观事件">Next macro event</span><strong id="nextEvent">—</strong><small id="nextEventNote" data-i18n="FOMC、CPI、非农前后 30 分钟波动大">FOMC, CPI and payrolls; elevated volatility within 30 minutes before/after</small></div></div>
-      <div id="govScroll" class="table-scroll gov-scroll"><table class="gov-table"><thead><tr><th data-i18n="timelock 排程">Scheduled operation (timelock)</th><th data-i18n="目标合约">Target contract</th><th data-i18n="可执行时间（新加坡）">Executable at · Singapore</th><th data-i18n="状态">Status</th></tr></thead><tbody id="govTable"></tbody></table></div>
-      <button id="govToggle" class="gov-toggle" type="button" aria-expanded="false" aria-controls="govScroll" hidden></button>
-      <div class="table-scroll"><table><thead><tr><th data-i18n="变更明细">Listing and parameter alerts</th><th data-i18n="级别">Severity</th></tr></thead><tbody id="listingTable"></tbody></table></div>
-      <p id="riskFootnote" class="footnote" data-i18n="治理记录来自链上日志，有缺口会标出来；认不出的函数只列原始参数，不猜用途。LP 打穿测算没算清算保证金收入和分批平仓。">Governance events are backfilled from public on-chain logs; gaps are explicitly marked. Unknown functions retain raw parameters without claiming a specific contract action. Binance second-level collection is disabled. LP depletion estimates exclude liquidation-margin income and staged closing.</p>
-    </section>
-    <section class="panel" aria-label="Profit path metrics" data-i18n-aria-label="盈利路径指标"><div class="section-heading"><div><p class="eyebrow">PROFIT PATH</p><h2 data-i18n="拿 PAPER 划不划算">What does PAPER cost you?</h2></div><span id="pathState" class="subtle" data-i18n="加载历史中">Waiting for minute history</span></div>
-      <p id="profitFreshness" class="footnote" role="status" data-i18n="加载 48 小时分红数据…">Loading 48-hour dividend history…</p>
-      <div class="history-metrics profit-main"><div><span data-i18n="每万枚 PAPER 每小时分红（48 小时加权）">Hourly dividends per 10,000 PAPER · 48h weighted</span><strong id="paperYield">—</strong><small id="paperYieldNote" data-i18n="优先用分红指数，缺的用小时统计补，并标估算">Reward index takes priority; hourly-statistic fallback is marked as estimated</small></div><div><span data-i18n="拿 1 万枚 PAPER 的成本（估算）">Cost to acquire 10,000 PAPER · Estimate</span><strong id="currentCost">—</strong><small id="currentCostNote" data-i18n="Paper 等量多空，价格动 1% 一起平；不是保证金，也不是市价">Equal Paper long/short positions closed together after a 1% move; not margin or market price</small></div></div>
-      <div class="table-scroll"><table><thead><tr><th data-i18n="几种拿法的成本">Acquisition cost comparison</th><th data-i18n="每万枚成本">Cost per 10,000 PAPER</th><th data-i18n="计算条件">Assumptions</th></tr></thead><tbody id="pathCompare"></tbody></table></div>
-      <details class="profit-details"><summary data-i18n="展开：回本测算、磨损表、小时统计">Dividend methodology, supply-growth break-even and burn estimates</summary>
-      <div class="history-metrics"><div><span data-i18n="每万枚新铸 PAPER 对应收入（48 小时加权）">Income per 10,000 newly minted PAPER · 48h weighted</span><strong id="incomePerNew">—</strong><small id="incomePerNewNote" data-i18n="已分配收入 ÷ 新铸 PAPER">Official allocated income ÷ Newly minted PAPER</small></div><div><span data-i18n="质押者收入 / 合格亏损（估算）">Staker income / Eligible loss · Model estimate</span><strong id="stakerShare">—</strong><small data-i18n="收入比率 × 铸币率，不是你到手的收益">Weighted income ratio × mint rate; not personally claimed rewards</small></div><div><span data-i18n="48 小时供应增长">Supply growth · 48h</span><strong id="supplyGrowth">—</strong><small data-i18n="新铸币稀释已有份额">New issuance dilutes existing shares</small></div></div>
-      <div class="table-scroll"><table><thead><tr><th data-i18n="拿法">PAPER acquisition method</th><th data-i18n="每万枚成本">Cost per 10,000 PAPER</th><th data-i18n="供应涨到几倍才回本">Supply growth needed to break even</th><th data-i18n="说明">Notes</th></tr></thead><tbody id="pathTable"></tbody></table></div>
-      <p class="footnote" data-i18n="供应涨到几倍才回本 = exp(每万枚成本 ÷ 每万枚新铸收入)。前提是收入比率一直不变。超过 100 倍就写“回本门槛过高”，鼠标停上去看原始倍数；这只是显示规则，不是收益预测。HL 对冲只作历史对比。">Supply growth needed to break even = exp(cost per 10,000 PAPER ÷ income per 10,000 newly minted PAPER). Assuming that income ratio stays constant, total supply must grow by this multiple after minting for dividends to cover the cost. Values above 100× are labeled “Break-even threshold too high”; hover for the raw multiple. This is a display threshold, not a return forecast. HL hedge estimates are retained for historical comparison.</p>
-      <div class="table-scroll"><table><thead><tr><th id="burnHeading" data-i18n="1000 U · 50% 胜率 · 最小名义待查询">1,000 U · 50% win probability · Minimum notional pending</th><th data-i18n="每笔保证金">Margin per trade</th><th data-i18n="平仓 / 爆仓距离">Close / Liquidation distance</th><th data-i18n="每笔期望损耗">Expected loss per trade</th><th data-i18n="每万枚成本">Cost per 10,000 PAPER</th><th data-i18n="亏完 1000 U 约得 PAPER">Estimated PAPER from burning 1,000 U</th><th data-i18n="约笔数">Approx. trades</th></tr></thead><tbody id="burnTable"></tbody></table></div>
-      <p class="footnote" data-i18n="名义金额取“最低名义”和“最低保证金 × 杠杆”里大的那个，按冻结时铸币率算期望。实际结果随机，剩下的钱可能不够再开一单，铸币率也会越来越低。同账户多空对开，期望铸币量和 50% 胜率单边一样，只是没有方差。">Each tier uses the greater of minimum notional and minimum margin × leverage. Expected values use the mint rate at the freeze. Actual outcomes vary; margin requirements can leave a balance too small for another trade, and the mint rate declines over time. In the ideal model, equal long/short hedging has the same expected mint output as a directional strategy with a 50% win probability, without directional outcome variance.</p>
-      <div class="table-scroll"><table><thead><tr><th data-i18n="官方小时统计（新加坡）">Official hourly statistics · Singapore time</th><th data-i18n="质押者收入">Staker income</th><th data-i18n="新铸 PAPER">Newly minted PAPER</th><th data-i18n="每万枚新铸收入">Income per 10,000 new PAPER</th><th data-i18n="每万枚小时分红">Hourly dividends per 10,000 PAPER</th><th data-i18n="交易者净盈亏">Net trader P&amp;L</th><th data-i18n="清算名义">Liquidation notional</th></tr></thead><tbody id="protocolHours"></tbody></table></div>
-      <p class="footnote" data-i18n="规则备注：同一账户可以同时拿多空（签名格式支持，链上也有）；Close 能在一个区块里平掉多个仓位。文档没禁多账户，也没有公开服务条款；协议方仍可以改参数或升级合约。">Rule review: each opening intent has its own direction, and on-chain records show one account holding both long and short positions. A Close intent accepts multiple position IDs for closing in the same block. The reviewed documentation does not prohibit multiple accounts and has no public terms of service; the protocol can still change parameters or upgrade contracts.</p>
+    <section class="card" aria-label="Profit path metrics" data-i18n-aria-label="盈利路径指标"><div class="head"><h2 data-i18n="拿 PAPER 划不划算">What does PAPER cost you?</h2><span id="pathState" class="side" data-i18n="加载历史中">Waiting for minute history</span></div>
+      <p id="profitFreshness" class="small dim" role="status" data-i18n="加载 48 小时分红数据…">Loading 48-hour dividend history…</p>
+      <div class="tiles" style="--n:2"><div class="tile"><div class="lab" data-i18n="每万枚 PAPER 每小时分红（48 小时加权）">Hourly dividends per 10,000 PAPER · 48h weighted</div><div class="val" id="paperYield">—</div><div class="sub" id="paperYieldNote" data-i18n="优先用分红指数，缺的用小时统计补，并标估算">Reward index takes priority; hourly-statistic fallback is marked as estimated</div></div><div class="tile"><div class="lab" data-i18n="拿 1 万枚 PAPER 的成本（估算）">Cost to acquire 10,000 PAPER · Estimate</div><div class="val" id="currentCost">—</div><div class="sub" id="currentCostNote" data-i18n="Paper 等量多空，价格动 1% 一起平；不是保证金，也不是市价">Equal Paper long/short positions closed together after a 1% move; not margin or market price</div></div></div>
+      <div class="scroll gap"><table><thead><tr><th data-i18n="几种拿法的成本">Acquisition cost comparison</th><th data-i18n="每万枚成本">Cost per 10,000 PAPER</th><th data-i18n="计算条件">Assumptions</th></tr></thead><tbody id="pathCompare"></tbody></table></div>
+      <details class="fold"><summary data-i18n="展开：回本测算、磨损表、小时统计">Dividend methodology, supply-growth break-even and burn estimates</summary>
+      <div class="tiles" style="--n:3"><div class="tile"><div class="lab" data-i18n="每万枚新铸 PAPER 对应收入（48 小时加权）">Income per 10,000 newly minted PAPER · 48h weighted</div><div class="val" id="incomePerNew">—</div><div class="sub" id="incomePerNewNote" data-i18n="已分配收入 ÷ 新铸 PAPER">Official allocated income ÷ Newly minted PAPER</div></div><div class="tile"><div class="lab" data-i18n="质押者收入 / 合格亏损（估算）">Staker income / Eligible loss · Model estimate</div><div class="val" id="stakerShare">—</div><div class="sub" data-i18n="收入比率 × 铸币率，不是你到手的收益">Weighted income ratio × mint rate; not personally claimed rewards</div></div><div class="tile"><div class="lab" data-i18n="48 小时供应增长">Supply growth · 48h</div><div class="val" id="supplyGrowth">—</div><div class="sub" data-i18n="新铸币稀释已有份额">New issuance dilutes existing shares</div></div></div>
+      <div class="scroll gap"><table><thead><tr><th data-i18n="拿法">PAPER acquisition method</th><th data-i18n="每万枚成本">Cost per 10,000 PAPER</th><th data-i18n="供应涨到几倍才回本">Supply growth needed to break even</th><th data-i18n="说明">Notes</th></tr></thead><tbody id="pathTable"></tbody></table></div>
+      <p class="small dim" data-i18n="供应涨到几倍才回本 = exp(每万枚成本 ÷ 每万枚新铸收入)。前提是收入比率一直不变。超过 100 倍就写“回本门槛过高”，鼠标停上去看原始倍数；这只是显示规则，不是收益预测。HL 对冲只作历史对比。">Supply growth needed to break even = exp(cost per 10,000 PAPER ÷ income per 10,000 newly minted PAPER). Assuming that income ratio stays constant, total supply must grow by this multiple after minting for dividends to cover the cost. Values above 100× are labeled “Break-even threshold too high”; hover for the raw multiple. This is a display threshold, not a return forecast. HL hedge estimates are retained for historical comparison.</p>
+      <div class="scroll gap"><table><thead><tr><th id="burnHeading" data-i18n="1000 U · 50% 胜率 · 最小名义待查询">1,000 U · 50% win probability · Minimum notional pending</th><th data-i18n="每笔保证金">Margin per trade</th><th data-i18n="平仓 / 爆仓距离">Close / Liquidation distance</th><th data-i18n="每笔期望损耗">Expected loss per trade</th><th data-i18n="每万枚成本">Cost per 10,000 PAPER</th><th data-i18n="亏完 1000 U 约得 PAPER">Estimated PAPER from burning 1,000 U</th><th data-i18n="约笔数">Approx. trades</th></tr></thead><tbody id="burnTable"></tbody></table></div>
+      <p class="small dim" data-i18n="名义金额取“最低名义”和“最低保证金 × 杠杆”里大的那个，按冻结时铸币率算期望。实际结果随机，剩下的钱可能不够再开一单，铸币率也会越来越低。同账户多空对开，期望铸币量和 50% 胜率单边一样，只是没有方差。">Each tier uses the greater of minimum notional and minimum margin × leverage. Expected values use the mint rate at the freeze. Actual outcomes vary; margin requirements can leave a balance too small for another trade, and the mint rate declines over time. In the ideal model, equal long/short hedging has the same expected mint output as a directional strategy with a 50% win probability, without directional outcome variance.</p>
+      <table class="tall gap hours" style="--h:420px;--cols:minmax(0,1.7fr) repeat(6,minmax(0,1fr))"><thead><tr><th data-i18n="官方小时统计（新加坡）">Official hourly statistics · Singapore time</th><th data-i18n="质押者收入">Staker income</th><th data-i18n="新铸 PAPER">Newly minted PAPER</th><th data-i18n="每万枚新铸收入">Income per 10,000 new PAPER</th><th data-i18n="每万枚小时分红">Hourly dividends per 10,000 PAPER</th><th data-i18n="交易者净盈亏">Net trader P&amp;L</th><th data-i18n="清算名义">Liquidation notional</th></tr></thead><tbody id="protocolHours" tabindex="0"></tbody></table>
+      <p class="small dim" data-i18n="规则备注：同一账户可以同时拿多空（签名格式支持，链上也有）；Close 能在一个区块里平掉多个仓位。文档没禁多账户，也没有公开服务条款；协议方仍可以改参数或升级合约。">Rule review: each opening intent has its own direction, and on-chain records show one account holding both long and short positions. A Close intent accepts multiple position IDs for closing in the same block. The reviewed documentation does not prohibit multiple accounts and has no public terms of service; the protocol can still change parameters or upgrade contracts.</p>
       </details>
     </section>
-    <section class="panel execution" id="executionPanel" aria-label="Global execution queue" data-i18n-aria-label="全球下单队列"><div class="section-heading"><div><p class="eyebrow">EXECUTION QUEUE</p><h2 data-i18n="下单排队和拥堵">Queue wait and execution pressure</h2></div><span id="executionState" class="subtle" data-i18n="已停止采集">Collection stopped</span></div>
-      <p id="executionSummary" class="exec-summary"></p>
-      <p id="executionHistory" class="footnote" data-i18n="正在读取历史">Loading history</p>
+    <section class="card" id="executionPanel" aria-label="Global execution queue" data-i18n-aria-label="全球下单队列"><div class="head"><h2 data-i18n="下单排队和拥堵">Queue wait and execution pressure</h2><span id="executionState" class="side" data-i18n="已停止采集">Collection stopped</span></div>
+      <p id="executionSummary" ></p>
+      <p id="executionHistory" class="small dim" data-i18n="正在读取历史">Loading history</p>
     </section>
     <div class="workspace" hidden>
-      <section class="panel controls"><div class="section-heading"><div><p class="eyebrow">HEDGE CALCULATOR</p><h2 data-i18n="你的 1000 U 方案">Your 1,000 U plan</h2></div></div>
+      <section class="card"><div class="head"><h2 data-i18n="你的 1000 U 方案">Your 1,000 U plan</h2></div>
         <form id="config">
           <div class="field-row"><label><span data-i18n="对冲资产">Hedge asset</span><select id="coin"><option>BTC</option><option>ETH</option></select></label><label><span data-i18n="Paper 方向">Paper direction</span><select id="direction"><option value="long" data-i18n="做多 / HL 做空">Long / HL short</option><option value="short" data-i18n="做空 / HL 做多">Short / HL long</option></select></label></div>
           <div class="field-row"><label><span data-i18n="Paper 保证金 · U">Paper margin · U</span><input id="margin" type="number" min="10" value="1000"></label><label><span data-i18n="Paper 杠杆">Paper leverage</span><input id="paperLeverage" type="number" min="1" max="1000" value="20"></label></div>
           <div class="field-row"><label><span data-i18n="HL 杠杆">HL leverage</span><input id="hedgeLeverage" type="number" min="1" max="40" value="10"></label><label><span data-i18n="Paper 原始止损 / 止盈 · U">Paper raw stop loss / Take profit · U</span><input id="lossBudget" type="number" min="1" value="100"></label></div>
           <div class="field-row"><label><span data-i18n="HL Taker 费率 · bps">HL taker fee · bps</span><input id="takerFeeBps" type="number" step="0.1" min="0" value="4.5"></label><label><span data-i18n="退出价偏差预算 · bps">Exit price deviation budget · bps</span><input id="exitSlippageBps" type="number" min="0" step="0.1" value="1"></label></div>
           <div class="field-row"><label><span data-i18n="假设持仓时间 · 小时">Assumed holding time · Hours</span><input id="holdingHours" type="number" min="0" step="0.5" value="1"></label><label><span data-i18n="假设 Paper 亏损概率 · %">Assumed Paper loss probability · %</span><input id="lossProbability" type="number" min="1" max="100" step="1" value="50"></label></div>
-          <p class="footnote" data-i18n="费率与概率由你输入，未读取个人账户费率，也未验证方向概率。默认 50% 只用于比较成本。">Fees and probabilities are user inputs. Personal account fees are not read and directional probabilities are unverified. The 50% default is only for comparing costs.</p>
+          <p class="small dim" data-i18n="费率与概率由你输入，未读取个人账户费率，也未验证方向概率。默认 50% 只用于比较成本。">Fees and probabilities are user inputs. Personal account fees are not read and directional probabilities are unverified. The 50% default is only for comparing costs.</p>
         </form>
         <div id="planState" class="plan-state" data-i18n="等待报价">Waiting for quotes</div><dl id="orderParams" class="params"></dl>
-        <button id="copyPlan" type="button" disabled data-i18n="复制手动下单方案">Copy manual trade plan</button><span id="copyResult" class="subtle" role="status"></span>
+        <button id="copyPlan" type="button" disabled data-i18n="复制手动下单方案">Copy manual trade plan</button><span id="copyResult" class="side" role="status"></span>
       </section>
-      <section class="panel scenarios"><div class="section-heading"><div><p class="eyebrow">BOTH SIDES OF THE TRADE</p><h2 data-i18n="涨跌两边都算">Model both price directions</h2></div><span class="tag" data-i18n="纸面测算">Paper estimate</span></div>
-        <div id="branches" class="branches"><p class="subtle" data-i18n="等待有效行情和交易参数。">Waiting for valid market data and trading parameters.</p></div>
+      <section class="card"><div class="head"><h2 data-i18n="涨跌两边都算">Model both price directions</h2><span class="tag" data-i18n="纸面测算">Paper estimate</span></div>
+        <div id="branches" class="branches"><p class="side" data-i18n="等待有效行情和交易参数。">Waiting for valid market data and trading parameters.</p></div>
         <div id="expected" class="summary-box" data-i18n="先比较两种结果，再讨论回本。">Compare both outcomes before considering break-even.</div>
         <div class="strategy"><h3 data-i18n="赚钱思路">Strategy considerations</h3><ol><li data-i18n="用同一资产、相同数量的反向仓位，降低拿 PAPER 的组合损失。">Use equal quantities of opposite positions in the same asset to reduce the combined loss of acquiring PAPER.</li><li data-i18n="当前资金费适合时，让 HL 一侧收资金费，并计入两种结果。">When the current funding rate permits, receive funding on HL and include it in both outcomes.</li><li data-i18n="用连续质押期间的分红指数变化评估收益，比较发行稀释与成本。">Use reward-index changes during continuous staking to assess dividends against issuance dilution and acquisition costs.</li></ol><p data-i18n="两边共用 Hyperliquid 报价来源；账面差价需要通过实际成交和最终结算才能兑现。Paper 盈利折扣、硬清算与提交延迟都会破坏理想对冲。">Both sides share Hyperliquid as a price source. Quoted differences require actual fills and final settlement to realize. Paper profit discounts, hard liquidation and submission delays can disrupt the ideal hedge.</p></div>
         <details><summary data-i18n="计算假设与执行限制">Model assumptions and execution limits</summary><ul id="warnings"></ul></details>
       </section>
     </div>
-    <section class="panel history"><div class="section-heading"><div><p class="eyebrow">CASH FLOW & DILUTION</p><h2 data-i18n="分红、稀释与历史">Dividends, dilution and history</h2></div><select id="historyHours" aria-label="History range" data-i18n-aria-label="历史区间"><option value="1" data-i18n="冻结前 1 小时">Last hour before the freeze</option><option value="24" selected data-i18n="冻结前 24 小时">Last 24 hours before the freeze</option><option value="168" data-i18n="冻结前 7 天">Last 7 days before the freeze</option><option value="2160" data-i18n="全部（10-11 起）">All (from 10-11)</option></select></div>
-      <div class="history-metrics"><div><span data-i18n="最近一次分配">Latest allocation</span><strong id="distribution">—</strong><small id="distributionNote">—</small></div><div><span data-i18n="区间内每万枚 PAPER 分红">Period dividends per 10,000 PAPER</span><strong id="periodDividend">—</strong><small data-i18n="按一直质押算，分配了不等于提走了">Assumes staking throughout the period · Allocated does not mean withdrawn</small></div><div><span data-i18n="区间供应增长">Supply growth over the period</span><strong id="dilution">—</strong><small data-i18n="比较区间内最早和最晚的有效记录">Compared using collected samples; gaps remain gaps</small></div><div><span data-i18n="PAPER 市价">PAPER market price</span><strong data-i18n="未核实">Unverified</strong><small data-i18n="铸币成本、分红都不能当报价">Minting costs and reward shares are not market quotes</small></div></div>
-      <div class="chart-heading"><span data-i18n="供应稀释与累计分红">Supply dilution and cumulative dividends</span><span class="subtle" id="historyState" data-i18n="正在读取历史">Loading history</span></div><div class="exposure-chart-wrap"><svg id="historyChart" viewBox="0 0 1000 262" role="img" aria-label="Historical PAPER supply and dividends" data-i18n-aria-label="PAPER 供应与分红历史"></svg><div id="historyTip" class="exposure-tip" hidden></div></div>
-      <div class="export"><label><span data-i18n="导出日期 · UTC">Export date · UTC</span><input id="exportDay" type="date" min="2026-10-10" max="2026-12-23" value="2026-12-23"></label><a id="exportLink" class="button" href="/api/export.csv" data-i18n="下载当日 CSV">Download daily CSV</a><span class="subtle" data-i18n="冻结前最后几天是分钟数据，更早的是小时数据。10-27 至 11-19 停采较多，CSV 和 GitHub 归档都不全，有几天是空的；图表这段用链上数据补过。">The last days before the freeze have minute data, earlier days hourly samples. Collection was often down from 10-27 to 11-19: the CSV and the GitHub archive are incomplete there and a few days are empty; the charts fill that period from the chain.</span></div>
+    <section class="card"><div class="head"><h2 data-i18n="分红、稀释与历史">Dividends, dilution and history</h2><select class="field actions" id="historyHours" aria-label="History range" data-i18n-aria-label="历史区间"><option value="1" data-i18n="冻结前 1 小时">Last hour before the freeze</option><option value="24" selected data-i18n="冻结前 24 小时">Last 24 hours before the freeze</option><option value="168" data-i18n="冻结前 7 天">Last 7 days before the freeze</option><option value="2160" data-i18n="全部（10-11 起）">All (from 10-11)</option></select></div>
+      <div class="tiles" style="--n:4"><div class="tile"><div class="lab" data-i18n="最近一次分配">Latest allocation</div><div class="val" id="distribution">—</div><div class="sub" id="distributionNote">—</div></div><div class="tile"><div class="lab" data-i18n="区间内每万枚 PAPER 分红">Period dividends per 10,000 PAPER</div><div class="val" id="periodDividend">—</div><div class="sub" data-i18n="按一直质押算，分配了不等于提走了">Assumes staking throughout the period · Allocated does not mean withdrawn</div></div><div class="tile"><div class="lab" data-i18n="区间供应增长">Supply growth over the period</div><div class="val" id="dilution">—</div><div class="sub" data-i18n="比较区间内最早和最晚的有效记录">Compared using collected samples; gaps remain gaps</div></div><div class="tile"><div class="lab" data-i18n="PAPER 市价">PAPER market price</div><div class="val words" data-i18n="未核实">Unverified</div><div class="sub" data-i18n="铸币成本、分红都不能当报价">Minting costs and reward shares are not market quotes</div></div></div>
+      <div class="head gap" style="margin-bottom:8px"><span data-i18n="供应稀释与累计分红">Supply dilution and cumulative dividends</span><span class="side" id="historyState" data-i18n="正在读取历史">Loading history</span></div><figure data-chart="supply"></figure>
+      <div class="head gap" style="align-items:center;margin-bottom:0"><label class="small dim"><span data-i18n="导出日期 · UTC">Export date · UTC</span><input class="field" style="margin-left:10px" id="exportDay" type="date" min="2026-10-10" max="2026-12-23" value="2026-12-23"></label><a id="exportLink" class="btn" href="/api/export.csv" data-i18n="下载当日 CSV">Download daily CSV</a><span class="side" data-i18n="冻结前最后几天是分钟数据，更早的是小时数据。10-27 至 11-19 停采较多，CSV 和 GitHub 归档都不全，有几天是空的；图表这段用链上数据补过。">The last days before the freeze have minute data, earlier days hourly samples. Collection was often down from 10-27 to 11-19: the CSV and the GitHub archive are incomplete there and a few days are empty; the charts fill that period from the chain.</span></div>
     </section>
-    <details class="panel sources"><summary data-i18n="数据来源与状态 · 全部暂停采集">Data sources and status · All collection paused</summary><div id="sources"></div></details>
-    <footer><span>Papertrade × Hyperliquid Monitor</span><nav><a href="https://exchange.papertrade.xyz/house" target="_blank" rel="noopener" data-i18n="Paper 协议">Paper protocol</a><a href="https://docs.papertrade.xyz/#/learn/wins-losses" target="_blank" rel="noopener" data-i18n="结算规则">Settlement rules</a><a href="https://app.hyperliquid.xyz" target="_blank" rel="noopener">Hyperliquid</a></nav></footer>
+    <details class="card" style="margin-top:0"><summary data-i18n="数据来源与状态 · 全部暂停采集">Data sources and status · All collection paused</summary><div id="sources" class="src" style="margin-top:14px"></div></details>
+    <footer class="foot actions" style="justify-content:space-between;margin:0"><span>Papertrade × Hyperliquid Monitor</span><nav class="actions" style="gap:24px"><a href="https://exchange.papertrade.xyz/house" target="_blank" rel="noopener" data-i18n="Paper 协议">Paper protocol</a><a href="https://docs.papertrade.xyz/#/learn/wins-losses" target="_blank" rel="noopener" data-i18n="结算规则">Settlement rules</a><a href="https://app.hyperliquid.xyz" target="_blank" rel="noopener">Hyperliquid</a></nav></footer>
   </main>
 </body>
 </html>
