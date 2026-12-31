@@ -328,7 +328,8 @@ const plot = (() => {
     const pick = (pts, t) => { if (!pts.length) return null; const q = pts[near(pts, t)], gap = pts.length > 1 ? (pts.at(-1)[0] - pts[0][0]) / (pts.length - 1) : DAY; return Math.abs(q[0] - t) <= gap * 1.5 ? q : null; };
     let at = -1;
     const read = (i, cx, cy) => {
-      at = i; const t = steps[i][0], X = x(t); let html = `<span class="dim">${iso(t).slice(5, 16).replace('T', ' ')}</span>`, dots = '';
+      at = i; const t = o.snap ? o.snap(steps[i][0]) : steps[i][0], X = x(t); // snap：读数取自另一套采样时，把时间换成那一笔的实际时间
+      let html = `<span class="dim">${iso(t).slice(5, 16).replace('T', ' ')}</span>`, dots = '';
       if (o.tip) html += o.tip(t).map(q => typeof q === 'string' ? `<div>${esc(q)}</div>` : row(...q)).join('');
       for (const q of hits) {
         for (const [f0, t0, name, c] of q.strips) if (!o.tip && t >= f0 && t <= t0) html += row(c || '--warn', name, '');
@@ -376,8 +377,8 @@ const plot = (() => {
   const kinds = { time, ring, fall, pair, dots }, live = new Map();
   const draw = el => { const q = live.get(el), w = el.clientWidth; if (w && w !== q.w) { q.w = w; if (el.matches(':hover')) hide(); try { kinds[q.o.type || 'time'](el, q.o); } catch (e) { console.error(e); } } }; // 一张图画不出来，不能连累页面其他部分
   const ro = new ResizeObserver(list => list.forEach(e => draw(e.target)));
-  /* 再调一次就是更新：plot('名字',{…新的参数}) */
-  return (name, o) => document.querySelectorAll(`[data-chart="${name}"]`).forEach(el => { live.set(el, { o, w: 0 }); draw(el); ro.observe(el); });
+  /* 再调一次就是更新：plot('名字',{…新的参数})；plot('名字', null) 清空，之后改窗口大小也不会再画回来 */
+  return (name, o) => document.querySelectorAll(`[data-chart="${name}"]`).forEach(el => { if (!o) { live.delete(el); ro.unobserve(el); el.replaceChildren(); hide(); return; } live.set(el, { o, w: 0 }); draw(el); ro.observe(el); });
 })();
 /* board-style charts end */
   </script>

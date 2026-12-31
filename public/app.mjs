@@ -151,7 +151,7 @@ function renderPlan() {
 function renderHistory() {
   if (historyFailed) {
     for (const id of ['historyState', 'executionHistory']) set(id, '数据读取失败，请刷新页面');
-    set('dilution', '不可用'); set('periodDividend', '不可用'); document.querySelector('[data-chart=supply]').replaceChildren(); return;
+    set('dilution', '不可用'); set('periodDividend', '不可用'); plot('supply', null); return;
   }
   const queues = history.filter(r => Number.isFinite(r.execution_queued));
   set('executionHistory', queues.length ? `本区间 ${queues.length} 条排队记录，等待 ${number(Math.min(...queues.map(r => r.execution_queued)), 0)}–${number(Math.max(...queues.map(r => r.execution_queued)), 0)} 笔，最新 ${time(queues.at(-1).execution_source_at)}。CSV 里也有。` : '这段时间没有排队记录，不是 0 笔');
@@ -163,7 +163,7 @@ function renderHistory() {
     if (r.length >= 2) set('periodDividend', paperUnitPrecise(Number(BigInt(r.at(-1).reward_accumulator) - BigInt(r[0].reward_accumulator)) / 1e27));
     else set('periodDividend', '样本不足');
     renderSupplyChart({ rows: history, lang: language });
-  } else { set('dilution', '样本不足'); set('periodDividend', '样本不足'); }
+  } else { set('dilution', '样本不足'); set('periodDividend', '样本不足'); plot('supply', null); }
 }
 
 const read = async name => { const r = await fetch('/frozen/' + name, { signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };

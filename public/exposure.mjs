@@ -110,7 +110,7 @@ export function renderExposure({ series, snapshot, rangeDays, hideLaunch = false
 
   $('exposureState').textContent = !series ? L('历史数据拿不到，只显示当前值', 'History series unavailable (current values only)')
     : rows.length ? L(`${rows.length} 个点 · ${time(rows[0].t)} 起`, `${rows.length.toLocaleString('en-US')} points · from ${time(rows[0].t)}`) : L('区间内没有数据', 'No data in range');
-  if (rows.length < 2) { $('exposureMove').textContent = ''; $('exposureKey').textContent = ''; document.querySelector('[data-chart=exposure]').replaceChildren(); return; }
+  if (rows.length < 2) { $('exposureMove').textContent = ''; $('exposureKey').textContent = ''; plot('exposure', null); return; }
   const t0 = rows[0].t, t1 = rows.at(-1).t;
 
   // 1. BTC and ETH, % change from the start of the range: continuous 15m candle opens plus the live mid.
@@ -143,6 +143,7 @@ export function renderExposure({ series, snapshot, rangeDays, hideLaunch = false
   plot('exposure', {
     name: L('净持仓与 LP 历史', 'Exposure and LP history'), empty: L('区间内没有数据', 'No data in range'), from: t0 / 1000, to: t1 / 1000,
     marks: EVENTS.filter(e => e.t >= t0 && e.t <= t1).map(e => [e.t / 1000, e.short[zh ? 'zh' : 'en']]),
+    snap: s => near(s * 1000).t / 1000, // the readout names the sample's own time, not the cursor's
     tip: s => { const r = near(s * 1000); return [['--s1', 'BTC', px(r.btcPx)], ['--s2', 'ETH', px(r.ethPx)], ['--s1', L('多', 'Long'), usd(r.long)], ['--s2', L('空', 'Short'), usd(r.short)],
       L('合计净敞口 ', 'Total net ') + signedUsd(r.total), `BTC ${signedUsd(r.btcNet)} · ETH ${signedUsd(r.ethNet)}`, 'LP ' + usd(r.lp) + ' · treasury ' + usd(r.tvl),
       ...(fin(r.upnl) ? [L('交易者浮盈 ', 'Trader UPnL ') + signedUsd(r.upnl) + L(' · 扣除后 LP ', ' · LP net ') + (fin(r.lp) ? usd(r.lp - r.upnl) : '—')] : [])]; },
