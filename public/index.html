@@ -139,6 +139,8 @@ figcaption{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;font-size
 /* 11. 折叠和页脚 */
 details{margin-top:16px}summary{cursor:pointer;color:var(--ink2);font-size:var(--fs-m)}summary:hover{color:var(--ink-s)}
 .foot{font-size:var(--fs-s);color:var(--ink2);line-height:1.75}.foot ul{margin:4px 0 0;padding-left:18px}
+/* 浏览量脚标：放在 .foot 里最前面，靠右；配合 views.js */
+.views{float:right;display:inline-flex;align-items:center;gap:7px;margin-left:40px;white-space:nowrap;font-size:var(--fs-s);line-height:24px;color:var(--ink2)}.views b{font:var(--fw) var(--fs-s)/24px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink-s)}.views svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 
 @media(max-width:980px){main{width:calc(100% - 40px)}.cards,.two,.two.even,.hero{grid-template-columns:minmax(0,1fr)}.hero{gap:20px}.tiles{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){main{width:calc(100% - 24px)}:root{--pad:16px;--gap:12px;--r-l:18px;--fs-h1:26px;--fs-big:34px}header{flex-direction:column;align-items:flex-start}.meta{justify-items:start}.charts{grid-template-columns:1fr}.lane{grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding-top:10px}.lane figure{grid-area:2/1/3/3}.lane.axis{padding-top:4px}.cols{gap:5px}.ringrow{flex-direction:column}.ringrow>div{width:100%}.rank>div{grid-template-columns:minmax(0,1fr) auto}.rank>div>:nth-child(2){grid-area:2/1/3/3}}
@@ -456,7 +458,8 @@ const plot = (() => {
       <div class="head gap" style="align-items:center;margin-bottom:0"><label class="small dim"><span data-i18n="导出日期 · UTC">Export date · UTC</span><input class="field" style="margin-left:10px" id="exportDay" type="date" min="2026-10-10" max="2026-12-23" value="2026-12-23"></label><a id="exportLink" class="btn" href="/api/export.csv" data-i18n="下载当日 CSV">Download daily CSV</a><span class="side" data-i18n="冻结前最后几天是分钟数据，更早的是小时数据。10-27 至 11-19 停采较多，CSV 和 GitHub 归档都不全，有几天是空的；图表这段用链上数据补过。">The last days before the freeze have minute data, earlier days hourly samples. Collection was often down from 10-27 to 11-19: the CSV and the GitHub archive are incomplete there and a few days are empty; the charts fill that period from the chain.</span></div>
     </section>
     <details class="card" style="margin-top:0"><summary data-i18n="数据来源与状态 · 全部暂停采集">Data sources and status · All collection paused</summary><div id="sources" class="src" style="margin-top:14px"></div></details>
-    <footer class="foot actions" style="justify-content:space-between;margin:0"><span>Papertrade × Hyperliquid Monitor</span><nav class="actions" style="gap:24px"><a href="https://exchange.papertrade.xyz/house" target="_blank" rel="noopener" data-i18n="Paper 协议">Paper protocol</a><a href="https://docs.papertrade.xyz/#/learn/wins-losses" target="_blank" rel="noopener" data-i18n="结算规则">Settlement rules</a><a href="https://app.hyperliquid.xyz" target="_blank" rel="noopener">Hyperliquid</a></nav></footer>
+    <footer class="foot actions" style="justify-content:space-between;margin:0"><span>Papertrade × Hyperliquid Monitor</span><nav class="actions" style="gap:24px"><a href="https://exchange.papertrade.xyz/house" target="_blank" rel="noopener" data-i18n="Paper 协议">Paper protocol</a><a href="https://docs.papertrade.xyz/#/learn/wins-losses" target="_blank" rel="noopener" data-i18n="结算规则">Settlement rules</a><a href="https://app.hyperliquid.xyz" target="_blank" rel="noopener">Hyperliquid</a><span class="views" data-views="/papertrade-monitor" style="margin:0" hidden></span></nav></footer>
   </main>
+  <script defer src="views.js"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@
 >
 > - 页面只读 `public/frozen/*.json`，由 `scripts/build-frozen.mjs` 一次性生成。冻结时间和区块写在 `src/freeze.mjs`。
 > - 页面样式写在 `public/index.html` 里：`board-style` 标记之间的样式和图表代码由看板共用样式生成，不要直接改；`public/fonts/` 是裁剪过的 IBM Plex，按 OFL 授权改名为 Board Sans / Board Mono，许可证在同目录。
+> - 页脚浏览量用作者 blog 的 GoatCounter 站点 `bibi45`（`public/views.js`；`public/goatcounter.js` 是官方脚本原样，ISC 许可）。这是页面唯一的外部请求，和行情数据无关；fork 后请换成自己的站点或删掉。
 > - Cron 已清空，Worker 没有定时任务；`/api/*` 只返回冻结时间点及以前的数据（`/api/archive` 除外，它返回 D1 里仍保留的全部原始行，含冻结后到停采前的；D1 只留近 14 天分钟数据，更早的是每小时一行）。
 > - 2026-10-11 至 11-08 缺失的 BTC/ETH 价格用早先保存的 Hyperliquid 15 分钟 K 线补回；同期 LP、金库和持仓来自归档仓库里的链上补录。
 > - 下文描述的是冻结前的采集方式，留作记录；`npm run cloud:verify` 检查的是实时采集，冻结后不适用。
