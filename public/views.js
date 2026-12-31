@@ -11,7 +11,13 @@
     window.goatcounter = { path, endpoint: site + '/count', no_onload: true };
     const s = document.createElement('script');
     s.src = new URL('goatcounter.js', here).href;
-    s.onload = () => { try { window.goatcounter.count(); } catch {} };
+    // 切到前台才算看过；只算一次
+    const hit = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', hit);
+      try { window.goatcounter.count(); } catch {}
+    };
+    s.onload = () => { document.addEventListener('visibilitychange', hit); hit(); };
     document.head.append(s);
   }
   // 没被看过的路径返回 404 和 "0"。读失败、格式不对、还是 0（公开数字最多晚 4 小时）都不显示
